@@ -44,13 +44,13 @@ internal class JooqDataSource(
 
     override suspend fun getCompoundNames(): ListAsSortedSet<CompoundBase> =
         aJooq.op {
-            this.getNames(COMPOUNDS, null, COMPOUNDS.NAME)
+            getNames(COMPOUNDS, null, COMPOUNDS.NAME)
                 { (c) -> CompoundBase(c) }
         }
 
     override suspend fun getVariantsForCompound(forName: CompoundBase): ListAsSortedSet<String>? =
         aJooq.op {
-            val names = this.getNames(
+            val names = getNames(
                 COMPOUNDS, COMPOUNDS.NAME.eq(forName.value),
                 COMPOUNDS.VARIANT
             ) { (v) -> v }
@@ -62,91 +62,47 @@ internal class JooqDataSource(
         }
 
     override suspend fun getCompounds(names: Collection<CompoundName>): Map<CompoundName, CompoundInfo> =
-        aJooq.op { this.getCompounds(names) }
+        aJooq.op { getCompounds(names) }
 
     override suspend fun updateCompounds(compounds: Map<CompoundName, ProxyMap<CompoundInfo>>): Boolean =
-        aJooq.op {
-            val queryFactories: List<DSLContext.() -> AsyncJooq.AnyQuery> =
-                compounds.entries.map { (k, v) ->
-                    { updateCompoundQuery(k, v).asTaggedAnyQuery() }
-                }
-            suspendedBlockingTransaction(
-                *queryFactories.toTypedArray()
-            ).anyChanged()
-        }
+        aJooq.op { updateCompounds(compounds) }
 
     override suspend fun getBlendNames(): ListAsSortedSet<BlendName> =
         aJooq.op {
-            this.getNames(BLENDS, null, BLENDS.NAME)
+            getNames(BLENDS, null, BLENDS.NAME)
                 { (b) -> BlendName(b) }
         }
 
     override suspend fun getBlends(names: Collection<BlendName>): Map<BlendName, BlendValue> =
-        aJooq.op { this.getBlends(names) }
+        aJooq.op { getBlends(names) }
 
     override suspend fun getFrequencyNames(): ListAsSortedSet<FrequencyName> =
         aJooq.op {
-            this.getNames(FREQUENCIES, null, FREQUENCIES.NAME)
+            getNames(FREQUENCIES, null, FREQUENCIES.NAME)
                 { (f) -> FrequencyName(f) }
         }
 
     override suspend fun getFrequencies(names: Collection<FrequencyName>): Map<FrequencyName, FrequencyValue> =
-        aJooq.op { this.getFrequencies(names) }
+        aJooq.op { getFrequencies(names) }
 
     override suspend fun putBulk(
         compounds: Map<CompoundName, CompoundInfo>,
         blends: Map<BlendName, BlendValue>,
         frequencies: Map<FrequencyName, FrequencyValue>
-    ): Boolean =
-        aJooq.op {
-            val compoundsStmts = putCompoundsQueries(compounds)
-            val blendsStmts = putBlendsQueries(blends)
-            val frequenciesStmts = putFrequenciesQueries(frequencies)
-            return@op suspendedBlockingTransaction(
-                compoundsStmts + blendsStmts + frequenciesStmts
-            ).anyChanged()
-        }
+    ): Boolean = aJooq.op { putBulk(compounds, blends, frequencies) }
 
     override suspend fun deleteBulk(
         compounds: Collection<CompoundName>,
         blends: Collection<BlendName>,
         frequencies: Collection<FrequencyName>
-    ): Boolean = aJooq.op {
-        buildList {
-            when (getDeletionKind(blends, DataSourceDelegate.DELETE_ALL_BLENDS)) {
-                DeleteKind.NONE -> {}
-                DeleteKind.ALL -> add(
-                    deleteQuery(null, BLENDS, null)
-                )
-                DeleteKind.FILTER -> add(
-                    deleteQuery(blends.map(BlendName::value), BLENDS, BLENDS.NAME)
-                )
-            }
-            when (getDeletionKind(compounds, DataSourceDelegate.DELETE_ALL_COMPOUNDS)) {
-                DeleteKind.NONE -> {}
-                DeleteKind.ALL -> add(
-                    deleteQuery(null, COMPOUNDS, null)
-                )
-                DeleteKind.FILTER -> add {
-                   deleteCompoundsQuery(compounds).asTaggedAnyQuery()
-                }
-            }
-            when (getDeletionKind(frequencies, DataSourceDelegate.DELETE_ALL_FREQUENCIES)) {
-                DeleteKind.NONE -> {}
-                DeleteKind.ALL -> add(
-                    deleteQuery(null, FREQUENCIES, null)
-                )
-                DeleteKind.FILTER -> add(
-                    deleteQuery(frequencies.map(FrequencyName::value), FREQUENCIES, FREQUENCIES.NAME)
-                )
-            }
-        }.let { suspendedBlockingTransaction(it) }.anyChanged()
-    }
+    ): Boolean = aJooq.op { deleteBulk(compounds, blends, frequencies) }
 
     override suspend fun isDbEmpty(): Boolean =
         aJooq.op { isDbEmpty() }
 
-    override suspend fun getCompoundNamesCreatedOrUpdatedAfterTimestamp(timestamp: Instant): ListAsSortedSet<CompoundName> =
+    override suspend fun getCompoundNamesCreatedOrUpdatedAfterTimestamp(
+        timestamp: Instant
+    ): ListAsSortedSet<CompoundName> =
         aJooq.op {
             getNamesCreatedOrUpdatedAfterTimestamp(
                 timestamp,
@@ -164,7 +120,9 @@ internal class JooqDataSource(
                 { (b) -> BlendName(b) }
         }
 
-    override suspend fun getFrequencyNamesCreatedOrUpdatedAfterTimestamp(timestamp: Instant): ListAsSortedSet<FrequencyName> =
+    override suspend fun getFrequencyNamesCreatedOrUpdatedAfterTimestamp(
+        timestamp: Instant
+    ): ListAsSortedSet<FrequencyName> =
         aJooq.op {
             getNamesCreatedOrUpdatedAfterTimestamp(
                 timestamp,
@@ -188,14 +146,4 @@ private fun inferDialectFromJdbcUrl(hikariConfig: HikariConfig) =
             startsWith("jdbc:postgres") -> SQLDialect.POSTGRES
             else -> throw IllegalArgumentException("unexpected jdbc url $this")
         }
-    }
-
-private enum class DeleteKind {
-    NONE, ALL, FILTER,
-}
-private fun <T> getDeletionKind(names: Collection<T>, singletonForDeleteAll: Collection<T>): DeleteKind =
-    when {
-        names === singletonForDeleteAll -> DeleteKind.ALL
-        names.isNotEmpty() -> DeleteKind.FILTER
-        else -> DeleteKind.NONE
     }
