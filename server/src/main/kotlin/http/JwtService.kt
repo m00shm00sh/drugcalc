@@ -5,6 +5,7 @@ import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.JWTVerifier
 import com.moshy.drugcalc.server.http.user.*
 import com.moshy.drugcalc.server.util.AppConfig
+import com.moshy.drugcalc.types.login.User
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.jwt.*
 import io.ktor.server.auth.principal

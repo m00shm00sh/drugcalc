@@ -27,10 +27,8 @@ internal fun Route.configureLoginRoutes(
     userService: UserService,
 ) {
     post<LoginRoute, UserRequest, LoginResponse> { _, req ->
-        val user = userService.findUser(req.name)
-        if (user == null || user.pass != req.pass) {
-            throw AuthenticationFailure("bad login")
-        }
+        val user = userService.authenticate(req.name, req.pass)
+            ?: throw AuthenticationFailure("bad login")
         val token = jwt.createToken(user)
         LoginResponse(token)
     }

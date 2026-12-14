@@ -4,7 +4,6 @@ import com.moshy.drugcalc.calc.datacontroller.DataController
 import com.moshy.drugcalc.calc.calc.Evaluator
 import com.moshy.drugcalc.db.*
 import com.moshy.drugcalc.server.http.plugins.configureSerialization
-import com.moshy.drugcalc.types.datasource.DataSourceDelegate
 import com.moshy.drugcalc.server.http.plugins.*
 import com.moshy.drugcalc.server.http.routing.configureApiRoutes
 import com.moshy.drugcalc.server.http.user.*
@@ -15,25 +14,7 @@ import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
 
 // main ktor entrypoint
 internal suspend fun Application.initializeKtorModule(config: AppConfig.App) {
-    val uAdmin = User(
-        name = "dcadmin",
-        pass = generateRandomString(64),
-        isAdmin = true
-    )
-
-    val userService = UserService()
-    userService.saveUser(uAdmin)
-
-    println("""
-        
-        Temporary credentials:
-        u: ${uAdmin.name}
-        p: ${uAdmin.pass}
-        
-    """.trimIndent()
-    )
-
-    val dataSource: DataSourceDelegate = try {
+    val dataSource = try {
         getDataSource(config.db)
     } catch (t: Throwable) {
         val (_, cause) = getDataInitFailure(t) ?: throw t
@@ -42,6 +23,7 @@ internal suspend fun Application.initializeKtorModule(config: AppConfig.App) {
     if (dataSource.isDbEmpty() && !config.flags.allowEmptyDb)
         throw IllegalArgumentException("disallowed empty db state")
 
+    val userService = UserService(dataSource, Argon2PasswordHasher())
     val dataController = DataController(config.datacontroller, dataSource)
 
     val evaluator = Evaluator(config.evaluator)
