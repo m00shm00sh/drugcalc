@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":calc"))
 
     implementation(libs.logback.classic)
+    implementation(libs.bouncycastle)
 
     implementation(libs.bundles.ktor.server)
     // OpenAPIConfig exposes swagger-codegen types but ktor-server-openapi declares them runtime-only.

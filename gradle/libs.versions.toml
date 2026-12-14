@@ -21,6 +21,7 @@ jooq-version = "3.21.9"
 hikaricp-version = "7.1.0"
 postgresql-version = "42.7.14"
 testcontainers-version = "1.21.4"
+bouncycastle-version = "1.87"
 
 plotlykt-version = "0.7.2"
 
@@ -78,6 +79,7 @@ jooq-meta-extensions = { module = "org.jooq:jooq-meta-extensions", version.ref =
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql-version" }
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway-version" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql", version.ref = "testcontainers-version" }
+bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle-version" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit-version" }
 
 plotly-kt = { module = "space.kscience:plotlykt-core", version.ref = "plotlykt-version" }
