@@ -14,6 +14,3 @@ import org.jooq.*
 @Blocking
 internal fun <T : Record> ResultQuery<T>.forEachLazy(action: (T) -> Unit) =
     forEach(Consumer(action))
-
-/** Use with [AsyncJooq.suspendedBlockingTransaction] to get did-any-change-state. */
-internal fun List<Int>.anyChanged(): Boolean = count { it > 0 } > 0

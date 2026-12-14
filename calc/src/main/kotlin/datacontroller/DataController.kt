@@ -328,8 +328,7 @@ class DataController(
     }
 
     suspend fun putEntries(resolved: Data): Boolean = mustWrite {
-        /* DataSourceDelegate doesn't have a transaction wrapper to transactionalize ((compounds+blends)+frequencies)
-         * write. Use supervisorScope to propagate the independence of the two
+        /* DataSourceDelegate.putBulk applies compounds, blends and frequencies in one transaction.
          *
          * @ref removeEntries
          * @ref clearEntries
