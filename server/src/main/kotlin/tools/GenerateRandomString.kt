@@ -1,4 +1,4 @@
-package com.moshy.drugcalc.server.util
+package com.moshy.drugcalc.server.tools
 
 import java.security.SecureRandom
 
