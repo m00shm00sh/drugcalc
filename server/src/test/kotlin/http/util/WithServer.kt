@@ -1,6 +1,7 @@
 package com.moshy.drugcalc.server.http.util
 
 import com.moshy.drugcalc.calc.calc.Evaluator
+import com.moshy.drugcalc.calc.datacontroller.DataController
 import com.moshy.drugcalc.server.http.configureModule
 import com.moshy.drugcalc.server.http.user.UserService
 import com.moshy.drugcalc.server.io.JsonWithLenientIsoDuration
@@ -10,6 +11,7 @@ import com.moshy.drugcalc.calctest.DataControllerTestSupport
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.plugins.di.provide
 import io.ktor.server.testing.testApplication
 import java.util.EnumSet
 import kotlin.time.Duration.Companion.hours
@@ -31,13 +33,11 @@ internal fun withServer(
         jwt = jwtConfig
     )
     application {
-        val dataController = DataControllerTestSupport.newTestController(ro)
-        configureModule(
-            config,
-            userService = userService,
-            dataController = dataController,
-            evaluator = Evaluator(config.evaluator)
-        )
+        configureModule(config) {
+            provide<UserService> { userService }
+            provide<DataController> { DataControllerTestSupport.newTestController(ro) }
+            provide<Evaluator> { Evaluator(config.evaluator) }
+        }
     }
     val client = createClient {
         install(ContentNegotiation) {

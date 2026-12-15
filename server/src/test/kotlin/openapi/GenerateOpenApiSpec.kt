@@ -23,8 +23,12 @@ import com.moshy.drugcalc.types.datasource.DataSourceDelegate
 import com.moshy.drugcalc.types.datasource.UserDataSource
 import com.moshy.drugcalc.types.login.StoredUser
 import com.moshy.drugcalc.types.login.User
+import io.ktor.server.plugins.di.dependencies
+import io.ktor.server.plugins.di.provide
+import io.ktor.server.plugins.di.resolve
 import io.ktor.server.testing.runTestApplication
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import java.nio.file.Path
 import kotlin.time.Instant
 
@@ -51,16 +55,17 @@ fun main(args: Array<String>) {
                         http = AppConfig.Http(),
                         jwt = AppConfig.Jwt(audience = "-dc-openapi-", issuer = "http://dc-openapi:mem/"),
                     ),
-                    userService = UserService(UnusedUserDataSource, Sha256PasswordHasher()),
-                    dataController = DataController(DataController.Config(), UnusedDataSource),
-                    evaluator = Evaluator(Evaluator.Config(nThreads = 1)),
                     // The docs UI is irrelevant for spec generation and would write into server/docs.
                     installApiDocs = false,
-                )
+                ) {
+                    provide<UserService> { UserService(UnusedUserDataSource, Sha256PasswordHasher()) }
+                    provide<DataController> { DataController(DataController.Config(), UnusedDataSource) }
+                    provide<Evaluator> { Evaluator(Evaluator.Config(nThreads = 1)) }
+                }
             }
             startApplication()
 
-            val spec = openApiRoutingSource(JsonWithLenientIsoDuration)
+            val spec = openApiRoutingSource(application.dependencies.resolve<Json>())
                 .read(application, openApiBaseDoc(serverAddress))
                 .content
 

@@ -4,10 +4,10 @@ import com.moshy.drugcalc.calc.calc.*
 import com.moshy.drugcalc.calc.datacontroller.*
 import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.drugcalc.server.http.routing.util.*
-import com.moshy.drugcalc.server.util.AppConfig
 import com.moshy.proxymap.plus
 
 import io.ktor.resources.Resource
+import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.openapi.describe
 import io.ktor.utils.io.ExperimentalKtorApi
@@ -16,11 +16,9 @@ import io.ktor.utils.io.ExperimentalKtorApi
 internal class CalcPostRoute
 
 @OptIn(ExperimentalKtorApi::class)
-internal fun Route.configureCalcRoutes(
-    flags: AppConfig.DevFlags,
-    controller: DataController,
-    evaluator: Evaluator,
-) {
+internal fun Route.configureCalcRoutes() {
+    val controller: DataController by dependencies
+    val evaluator: Evaluator by dependencies
     post<CalcPostRoute, CycleRequest, CycleResult<XYList>> { _, req ->
         val resolved = controller.resolveNamesForCycle(req.cycle, req.data)
         val config = Config().run {

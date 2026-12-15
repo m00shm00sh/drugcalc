@@ -5,10 +5,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.auth.jwt.*
+import io.ktor.server.plugins.di.*
 import io.ktor.server.response.respond
 
-/** install: [Authentication] using [jwtService] as authentication conrtroller */
-internal fun Application.configureSecurity(jwtService: JwtService) {
+/** install: [Authentication] using [JwtService] as authentication conrtroller */
+internal fun Application.configureSecurity() {
+    val jwtService: JwtService by dependencies
     authentication {
         jwt {
             realm = jwtService.realm
