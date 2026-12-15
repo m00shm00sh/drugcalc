@@ -2,7 +2,7 @@ plugins {
     id("kotlin-jvm-conventions")
     application
     alias(libs.plugins.kotlin.plugin.dataframe)
-    alias(libs.plugins.ktor)
+    alias(ktorLibs.plugins.ktor)
     alias(libs.plugins.kotlin.plugin.serialization)
 }
 
@@ -23,11 +23,14 @@ dependencies {
 //  do not directly include kx-html; it will conflict with PlotlyKt's kx-html version and throw a MethodNotFound
 //    implementation(libs.kx.html)
     implementation(libs.logback.classic)
-    implementation(libs.bundles.ktor.client)
+    implementation(ktorLibs.client.core)
+    implementation(ktorLibs.client.java)
+    implementation(ktorLibs.client.contentNegotiation)
+    implementation(ktorLibs.serialization.kotlinx.json)
     implementation(libs.krepl)
 
     testImplementation(libs.kx.coroutines.test)
-    testImplementation(libs.ktor.client.mock)
+    testImplementation(ktorLibs.client.mock)
     testImplementation(project(":sharedTestLogic"))
 }
 

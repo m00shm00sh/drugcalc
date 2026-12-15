@@ -1,7 +1,7 @@
 plugins {
     id("kotlin-jvm-conventions")
     application
-    alias(libs.plugins.ktor)
+    alias(ktorLibs.plugins.ktor)
     alias(libs.plugins.kotlin.plugin.serialization)
 }
 
@@ -21,13 +21,28 @@ dependencies {
     implementation(libs.logback.classic)
     implementation(libs.bouncycastle)
 
-    implementation(libs.bundles.ktor.server)
+    implementation(ktorLibs.server.core)
+    implementation(ktorLibs.server.di)
+    implementation(ktorLibs.server.openapi)
+    implementation(ktorLibs.server.swagger)
+    implementation(ktorLibs.server.contentNegotiation)
+    implementation(ktorLibs.serialization.kotlinx.json)
+    implementation(ktorLibs.server.statusPages)
+    implementation(ktorLibs.server.auth)
+    implementation(ktorLibs.server.auth.jwt)
+    implementation(ktorLibs.server.bodyLimit)
+    implementation(ktorLibs.server.rateLimit)
+    implementation(ktorLibs.server.forwardedHeader)
+    implementation(ktorLibs.server.resources)
+    implementation(ktorLibs.server.netty)
     // OpenAPIConfig exposes swagger-codegen types but ktor-server-openapi declares them runtime-only.
     implementation(libs.swagger.codegen)
 
     implementation(libs.bundles.hoplite)
 
-    testImplementation(libs.bundles.ktor.server.test)
+    testImplementation(ktorLibs.server.testHost)
+    testImplementation(ktorLibs.client.core)
+    testImplementation(ktorLibs.client.contentNegotiation)
     testImplementation(libs.kx.coroutines.test)
     testImplementation(project(":sharedTestLogic"))
     testImplementation(project(":dbTestLogic"))

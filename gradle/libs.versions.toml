@@ -7,7 +7,6 @@ kx-coroutines-version = "1.11.0"
 kx-dataframe-version = "1.0.0-rc02"
 kx-html-version = "0.12.0"
 
-ktor-version = "3.6.1"
 swagger-codegen-version = "3.0.82"
 
 slf4j-version = "2.0.20"
@@ -44,28 +43,7 @@ logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "lo
 kx-dataframe = { module = "org.jetbrains.kotlinx:dataframe", version.ref = "kx-dataframe-version" }
 kx-html = { module = "org.jetbrains.kotlinx:kotlinx-html", version.ref = "kx-html-version" }
 
-ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor-version" }
-ktor-server-di = { module = "io.ktor:ktor-server-di", version.ref = "ktor-version" }
-ktor-server-openapi = { module = "io.ktor:ktor-server-openapi", version.ref = "ktor-version" }
-ktor-server-swagger = { module = "io.ktor:ktor-server-swagger", version.ref = "ktor-version" }
-ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor-version" }
-ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor-version" }
-ktor-server-host-common = { module = "io.ktor:ktor-server-host-common", version.ref = "ktor-version" }
-ktor-server-status-pages = { module = "io.ktor:ktor-server-status-pages", version.ref = "ktor-version" }
-ktor-server-auth = { module = "io.ktor:ktor-server-auth", version.ref = "ktor-version" }
-ktor-server-auth-jwt = { module = "io.ktor:ktor-server-auth-jwt", version.ref = "ktor-version" }
-ktor-server-body-limit = { module = "io.ktor:ktor-server-body-limit", version.ref = "ktor-version" }
-ktor-server-rate-limit = { module = "io.ktor:ktor-server-rate-limit", version.ref = "ktor-version" }
-ktor-server-forwarded-header = { module = "io.ktor:ktor-server-forwarded-header", version.ref = "ktor-version" }
-ktor-server-resources = { module = "io.ktor:ktor-server-resources", version.ref = "ktor-version" }
-ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor-version" }
-ktor-server-tls = { module = "io.ktor:ktor-network-tls-certificates", version.ref = "ktor-version" }
 swagger-codegen = { module = "io.swagger.codegen.v3:swagger-codegen", version.ref = "swagger-codegen-version" }
-ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor-version" }
-ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor-version" }
-ktor-client-java = { module = "io.ktor:ktor-client-java", version.ref = "ktor-version" }
-ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor-version" }
-ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor-version" }
 
 aedile = { module = "com.sksamuel.aedile:aedile-core", version.ref = "aedile-version" }
 hoplite-core = { module = "com.sksamuel.hoplite:hoplite-core", version.ref = "hoplite-version" }
@@ -94,18 +72,6 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = {module = "org.junit.platform:junit-platform-launcher" }
 
 [bundles]
-ktor-server = [ "ktor-server-core", "ktor-server-di", "ktor-server-openapi", "ktor-server-swagger",
-        "ktor-server-content-negotiation",
-        "ktor-serialization-kotlinx-json", "ktor-server-host-common", "ktor-server-status-pages",
-        "ktor-server-auth", "ktor-server-auth-jwt", "ktor-server-body-limit", "ktor-server-rate-limit",
-        "ktor-server-forwarded-header", "ktor-server-resources", "ktor-server-netty"
-    ]
-ktor-server-test = [ "ktor-server-test-host", "ktor-client-core", "ktor-client-content-negotiation" ]
-
-ktor-client = [ "ktor-client-core", "ktor-client-java",
-        "ktor-client-content-negotiation", "ktor-serialization-kotlinx-json"
-    ]
-
 hoplite = [ "hoplite-core", "hoplite-datetime", "hoplite-hocon" ]
 
 db-deps = ["flyway-core", "flyway-database-postgresql", "jooq", "hikaricp", "jooq-kotlin-coroutines", "postgresql" ]
@@ -114,6 +80,5 @@ db-deps = ["flyway-core", "flyway-database-postgresql", "jooq", "hikaricp", "joo
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-version" }
 kotlin-plugin-dataframe = { id = "org.jetbrains.kotlin.plugin.dataframe", version.ref = "kotlin-version" }
-ktor = { id = "io.ktor.plugin", version.ref = "ktor-version" }
 kotlin-plugin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin-version" }
 jooq-codegen = { id = "org.jooq.jooq-codegen-gradle", version.ref = "jooq-version" }
