@@ -3,40 +3,61 @@ package com.moshy.drugcalc.calc.datacontroller
 import com.moshy.drugcalc.types.datasource.DataSourceDelegate
 import com.moshy.drugcalc.types.calccommand.CycleDescription
 import com.moshy.drugcalc.common.*
+import com.moshy.drugcalc.common.metrics.bindMetrics
+import com.moshy.drugcalc.common.metrics.recordDuration
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.ProxyMap
 import com.moshy.containers.*
+import io.micrometer.core.instrument.MeterRegistry
 import kotlinx.coroutines.*
 
 class DataController(
     private val controllerConfig: Config,
-    private val source: DataSourceDelegate
+    private val source: DataSourceDelegate,
+    private val meterRegistry: MeterRegistry? = null,
 ) {
     // we store the read-only mode value so that writes abort, even if they succeed to cache and fail to source
     var readOnlyMode = controllerConfig.readOnlyMode
 
+    private val statsEnabled = meterRegistry != null
+
     // entry caches; these are not loading caches because we use bulk loaders
-    private val compoundsCache = newCache<CompoundName, CompoundInfo>(controllerConfig.compoundEvictionPolicy)
-    private val blendsCache = newCache<BlendName, BlendValue>(controllerConfig.blendEvictionPolicy)
-    private val frequenciesCache = newCache<FrequencyName, FrequencyValue>(controllerConfig.frequencyEvictionPolicy)
+    private val compoundsCache =
+        newCache<CompoundName, CompoundInfo>(controllerConfig.compoundEvictionPolicy, statsEnabled)
+    private val blendsCache =
+        newCache<BlendName, BlendValue>(controllerConfig.blendEvictionPolicy, statsEnabled)
+    private val frequenciesCache =
+        newCache<FrequencyName, FrequencyValue>(controllerConfig.frequencyEvictionPolicy, statsEnabled)
 
     // search caches are loading caches because we use one-to-many loaders instead of many-to-many loaders
     private val compoundVariantsSearchCache: OneToManyLoadingCache<CompoundBase, String> =
-        newLoadingCache(controllerConfig.compoundEvictionPolicy) {
+        newLoadingCache(controllerConfig.compoundEvictionPolicy, statsEnabled) {
             source.getVariantsForCompound(it) ?: throw NoSuchElementException("for compound $it")
         }
     private val compoundNamesSearchCache: OneToManyUnitLoadingCache<CompoundBase> =
-        newOneToManyUnitLoadingCache(controllerConfig.compoundEvictionPolicy) {
+        newOneToManyUnitLoadingCache(controllerConfig.compoundEvictionPolicy, statsEnabled) {
             source.getCompoundNames()
         }
     private val blendNamesSearchCache: OneToManyUnitLoadingCache<BlendName> =
-        newOneToManyUnitLoadingCache(controllerConfig.blendEvictionPolicy) {
+        newOneToManyUnitLoadingCache(controllerConfig.blendEvictionPolicy, statsEnabled) {
             source.getBlendNames()
         }
     private val frequencyNamesSearchCache: OneToManyUnitLoadingCache<FrequencyName> =
-        newOneToManyUnitLoadingCache(controllerConfig.frequencyEvictionPolicy) {
+        newOneToManyUnitLoadingCache(controllerConfig.frequencyEvictionPolicy, statsEnabled) {
             source.getFrequencyNames()
         }
+
+    init {
+        meterRegistry?.let { registry ->
+            compoundsCache.bindMetrics(registry, "compounds")
+            blendsCache.bindMetrics(registry, "blends")
+            frequenciesCache.bindMetrics(registry, "frequencies")
+            compoundVariantsSearchCache.bindMetrics(registry, "compound-variants")
+            compoundNamesSearchCache.bindMetrics(registry, "compound-names")
+            blendNamesSearchCache.bindMetrics(registry, "blend-names")
+            frequencyNamesSearchCache.bindMetrics(registry, "frequency-names")
+        }
+    }
 
     /** Manually purge all caches, e.g. for testing. */
     fun purgeAllCaches() {
@@ -327,49 +348,52 @@ class DataController(
         return Data(compounds, blends, frequencies)
     }
 
-    suspend fun putEntries(resolved: Data): Boolean = mustWrite {
-        /* DataSourceDelegate.putBulk applies compounds, blends and frequencies in one transaction.
-         *
-         * @ref removeEntries
-         * @ref clearEntries
-         */
-        val log = logger("$LOG_NAME: putEntries")
-        log.debug("preparing data")
-        val compounds = resolved.compounds.clean()
-        validateAuxCompounds(compounds)
-        val blends = resolved.blends.clean()
+    suspend fun putEntries(resolved: Data): Boolean =
+        meterRegistry.recordDuration("drugcalc.data.mutation", "operation", "put") {
+            mustWrite {
+                /* DataSourceDelegate.putBulk applies compounds, blends and frequencies in one transaction.
+                 *
+                 * @ref removeEntries
+                 * @ref clearEntries
+                 */
+                val log = logger("$LOG_NAME: putEntries")
+                log.debug("preparing data")
+                val compounds = resolved.compounds.clean()
+                validateAuxCompounds(compounds)
+                val blends = resolved.blends.clean()
 
-        val frequencies = resolved.frequencies.clean()
-        // push to db before cache so that we don't have possibly invalid cache entries
-        log.debug("pushing {} compounds, {} blends, {} frequencies to source",
-            compounds.size, blends.size, frequencies.size
-        )
-        /* FIXME: the DB operation will fail (via FK constraint) if blends has invalid entry;
-         *        figure out if the output can give us a usably detailed error message
-         */
-        val dbResult = source.putBulk(compounds, blends, frequencies)
+                val frequencies = resolved.frequencies.clean()
+                // push to db before cache so that we don't have possibly invalid cache entries
+                log.debug("pushing {} compounds, {} blends, {} frequencies to source",
+                    compounds.size, blends.size, frequencies.size
+                )
+                /* FIXME: the DB operation will fail (via FK constraint) if blends has invalid entry;
+                 *        figure out if the output can give us a usably detailed error message
+                 */
+                val dbResult = source.putBulk(compounds, blends, frequencies)
 
-        if (compounds.isNotEmpty()) {
-            log.debug("updating compounds cache")
-            for ((name, info) in compounds)
-                compoundsCache[name] = info
-            updateCompoundsSearchCacheOnModify(compounds.keys, false)
-        }
-        if (blends.isNotEmpty()) {
-            log.debug("updating blends cache")
-            for ((name, info) in blends)
-                blendsCache[name] = info
-            updateBlendsSearchCacheOnModify(blends.keys, false)
-        }
-        if (frequencies.isNotEmpty()) {
-            log.debug("updating frequencies cache")
-            for ((name, vals) in frequencies)
-                frequenciesCache[name] = vals
-            invalidateFrequenciesSearchCacheOnDelete(frequencies.keys, false)
-        }
+                if (compounds.isNotEmpty()) {
+                    log.debug("updating compounds cache")
+                    for ((name, info) in compounds)
+                        compoundsCache[name] = info
+                    updateCompoundsSearchCacheOnModify(compounds.keys, false)
+                }
+                if (blends.isNotEmpty()) {
+                    log.debug("updating blends cache")
+                    for ((name, info) in blends)
+                        blendsCache[name] = info
+                    updateBlendsSearchCacheOnModify(blends.keys, false)
+                }
+                if (frequencies.isNotEmpty()) {
+                    log.debug("updating frequencies cache")
+                    for ((name, vals) in frequencies)
+                        frequenciesCache[name] = vals
+                    invalidateFrequenciesSearchCacheOnDelete(frequencies.keys, false)
+                }
 
-        return dbResult
-    }
+                dbResult
+            }
+        }
 
     /*  When auxData contains compounds, we need to make sure we don't have any of:
       * DB has zero variants && auxData.compounds has 1+ variants, or
@@ -426,111 +450,119 @@ class DataController(
         }
     }
 
-    suspend fun updateCompounds(map: Map<CompoundName, ProxyMap<CompoundInfo>>): Boolean = mustWrite {
-        val map = map.clean()
-        // fetch existing compounds to make sure they are valid after update
-        // TODO: there is no locking of compound slots in the cache between the atomic get-or-put and the final put;
-        //       will there be any meaningful race conditions that aren't solved by cache expiration and refresh?
-        val data = compoundsCache.getAll(map.keys) {
-            source.getCompounds(it)
-        }.mapValues { (k, v) ->
-            val newV = map[k]!!
-            newV.applyToObject(v)
+    suspend fun updateCompounds(map: Map<CompoundName, ProxyMap<CompoundInfo>>): Boolean =
+        meterRegistry.recordDuration("drugcalc.data.mutation", "operation", "update") {
+            mustWrite {
+                val map = map.clean()
+                // fetch existing compounds to make sure they are valid after update
+                // TODO: there is no locking of compound slots in the cache between atomic get-or-put and final put;
+                //       will there be any meaningful race conditions that aren't solved by cache expiration?
+                val data = compoundsCache.getAll(map.keys) {
+                    source.getCompounds(it)
+                }.mapValues { (k, v) ->
+                    val newV = map[k]!!
+                    newV.applyToObject(v)
+                }
+                val dbResult = source.updateCompounds(map)
+                for ((k, v) in data)
+                    compoundsCache.put(k, v)
+                dbResult
+            }
         }
-        val dbResult = source.updateCompounds(map)
-        for ((k, v) in data)
-            compoundsCache.put(k, v)
-        return dbResult
-    }
 
     @Throws(IllegalArgumentException::class, UnsupportedOperationException::class)
     suspend fun removeEntries(
         cNames: Collection<CompoundName> = emptySet(),
         bNames: Collection<BlendName> = emptySet(),
         fNames: Collection<FrequencyName> = emptySet()
-    ): Boolean = mustWrite {
-        val log = logger("$LOG_NAME: removeEntries")
+    ): Boolean = meterRegistry.recordDuration("drugcalc.data.mutation", "operation", "remove") {
+        mustWrite {
+            val log = logger("$LOG_NAME: removeEntries")
 
-        val cNames = cNames.takeIf { cNames !== DELETE_ALL_COMPOUNDS }?.clean() ?: cNames
-        val bNames = bNames.takeIf { bNames !== DELETE_ALL_BLENDS }?.clean() ?: bNames
-        val fNames = fNames.takeIf { fNames !== DELETE_ALL_FREQUENCIES }?.clean() ?: fNames
+            val cNames = cNames.takeIf { cNames !== DELETE_ALL_COMPOUNDS }?.clean() ?: cNames
+            val bNames = bNames.takeIf { bNames !== DELETE_ALL_BLENDS }?.clean() ?: bNames
+            val fNames = fNames.takeIf { fNames !== DELETE_ALL_FREQUENCIES }?.clean() ?: fNames
 
-        log.debug("deleting {} compounds, {} blends, {} frequencies from source",
-            if (cNames === DELETE_ALL_COMPOUNDS) "<all>" else cNames.size.toString(),
-            if (bNames === DELETE_ALL_BLENDS) "<all>" else bNames.size.toString(),
-            if (fNames === DELETE_ALL_FREQUENCIES) "<all>" else fNames.size.toString()
-        )
-        val dbResult = source.deleteBulk(cNames, bNames, fNames)
+            log.debug("deleting {} compounds, {} blends, {} frequencies from source",
+                if (cNames === DELETE_ALL_COMPOUNDS) "<all>" else cNames.size.toString(),
+                if (bNames === DELETE_ALL_BLENDS) "<all>" else bNames.size.toString(),
+                if (fNames === DELETE_ALL_FREQUENCIES) "<all>" else fNames.size.toString()
+            )
+            val dbResult = source.deleteBulk(cNames, bNames, fNames)
 
-        if (cNames === DELETE_ALL_COMPOUNDS) {
-            log.debug("clearing compounds cache")
-            compoundsCache.invalidateAll()
-            log.debug("clearing compound names search caches")
-            compoundNamesSearchCache.invalidateAll()
-            compoundVariantsSearchCache.invalidateAll()
-        } else if (cNames.isNotEmpty()) {
-            log.debug("deleting from compounds cache")
-            cNames.forEach {
-                compoundsCache.invalidate(it)
+            if (cNames === DELETE_ALL_COMPOUNDS) {
+                log.debug("clearing compounds cache")
+                compoundsCache.invalidateAll()
+                log.debug("clearing compound names search caches")
+                compoundNamesSearchCache.invalidateAll()
+                compoundVariantsSearchCache.invalidateAll()
+            } else if (cNames.isNotEmpty()) {
+                log.debug("deleting from compounds cache")
+                cNames.forEach {
+                    compoundsCache.invalidate(it)
+                }
+                log.debug("deleting from compound names search cache")
+                updateCompoundsSearchCacheOnModify(cNames, true)
             }
-            log.debug("deleting from compound names search cache")
-            updateCompoundsSearchCacheOnModify(cNames, true)
-        }
-        if (bNames === DELETE_ALL_BLENDS) {
-            log.debug("clearing blends cache")
-            blendsCache.invalidateAll()
-            log.debug("clearing blend names search cache")
-            blendNamesSearchCache.invalidateAll()
-        } else if (bNames.isNotEmpty()) {
-            log.debug("deleting from blends cache")
-            bNames.forEach {
-                blendsCache.invalidate(it)
+            if (bNames === DELETE_ALL_BLENDS) {
+                log.debug("clearing blends cache")
+                blendsCache.invalidateAll()
+                log.debug("clearing blend names search cache")
+                blendNamesSearchCache.invalidateAll()
+            } else if (bNames.isNotEmpty()) {
+                log.debug("deleting from blends cache")
+                bNames.forEach {
+                    blendsCache.invalidate(it)
+                }
+                log.debug("deleting from blend names search cache")
+                updateBlendsSearchCacheOnModify(bNames, true)
             }
-            log.debug("deleting from blend names search cache")
-            updateBlendsSearchCacheOnModify(bNames, true)
-        }
-        if (fNames === DELETE_ALL_FREQUENCIES) {
-            log.debug("clearing frequencies cache")
-            frequenciesCache.invalidateAll()
-            log.debug("clearing frequency names search cache")
-            frequencyNamesSearchCache.invalidateAll()
-        } else if (fNames.isNotEmpty()) {
-            log.debug("deleting from frequencies cache")
-            fNames.forEach {
-                frequenciesCache.invalidate(it)
+            if (fNames === DELETE_ALL_FREQUENCIES) {
+                log.debug("clearing frequencies cache")
+                frequenciesCache.invalidateAll()
+                log.debug("clearing frequency names search cache")
+                frequencyNamesSearchCache.invalidateAll()
+            } else if (fNames.isNotEmpty()) {
+                log.debug("deleting from frequencies cache")
+                fNames.forEach {
+                    frequenciesCache.invalidate(it)
+                }
+                log.debug("deleting from frequency names search cache")
+                invalidateFrequenciesSearchCacheOnDelete(fNames, true)
             }
-            log.debug("deleting from frequency names search cache")
-            invalidateFrequenciesSearchCacheOnDelete(fNames, true)
-        }
-        dbResult
-    }
-
-    suspend fun clearEntries(): Boolean = mustWrite {
-        supervisorScope {
-            val logger = logger("$LOG_NAME: clearEntries")
-            if (!controllerConfig.allowDbClear) {
-                logger.warn("attempted to clear all entries without flag allowDbClear set")
-                throw UnsupportedOperationException("this instance is not permitted to clear all entries")
-            }
-            logger.debug("clear all entries")
-            logger.debug("purging DB")
-            val rv = buildList {
-                async(CoroutineName("BlendsCompoundsDeleter")) {
-                    source.deleteAllBlends()
-                    source.deleteAllCompounds()
-                }.let(::add)
-                async(CoroutineName("FrequenciesDeleter")) {
-                    source.deleteAllFrequencies()
-                }.let(::add)
-            }.awaitAll().fold(false) { a, b -> a || b }
-            logger.debug("purging caches")
-            compoundsCache.invalidateAll()
-            blendsCache.invalidateAll()
-            frequenciesCache.invalidateAll()
-            logger.debug("done")
-            rv
+            dbResult
         }
     }
+
+    suspend fun clearEntries(): Boolean =
+        meterRegistry.recordDuration("drugcalc.data.mutation", "operation", "clear") {
+            mustWrite {
+                supervisorScope {
+                    val logger = logger("$LOG_NAME: clearEntries")
+                    if (!controllerConfig.allowDbClear) {
+                        logger.warn("attempted to clear all entries without flag allowDbClear set")
+                        throw UnsupportedOperationException("this instance is not permitted to clear all entries")
+                    }
+                    logger.debug("clear all entries")
+                    logger.debug("purging DB")
+                    val rv = buildList {
+                        async(CoroutineName("BlendsCompoundsDeleter")) {
+                            source.deleteAllBlends()
+                            source.deleteAllCompounds()
+                        }.let(::add)
+                        async(CoroutineName("FrequenciesDeleter")) {
+                            source.deleteAllFrequencies()
+                        }.let(::add)
+                    }.awaitAll().fold(false) { a, b -> a || b }
+                    logger.debug("purging caches")
+                    compoundsCache.invalidateAll()
+                    blendsCache.invalidateAll()
+                    frequenciesCache.invalidateAll()
+                    logger.debug("done")
+                    rv
+                }
+            }
+        }
 
     suspend fun isEmpty() = source.isDbEmpty()
 

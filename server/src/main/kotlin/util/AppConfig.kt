@@ -58,6 +58,11 @@ internal object AppConfig {
         }
     }
 
+    data class Metrics(
+        val enabled: Boolean = false,
+        val ipWhitelist: List<String> = listOf("127.0.0.1", "::1"),
+    )
+
     data class App(
         val flags: DevFlags = DevFlags(),
         val evaluator: Evaluator.Config = Evaluator.Config(),
@@ -65,6 +70,7 @@ internal object AppConfig {
         val datacontroller: DataController.Config = DataController.Config(),
         val http: Http,
         val jwt: Jwt,
+        val metrics: Metrics = Metrics(),
     )
 
 	/* In Hoplite v3:

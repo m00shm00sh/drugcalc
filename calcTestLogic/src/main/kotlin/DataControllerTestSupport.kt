@@ -5,6 +5,7 @@ import com.moshy.drugcalc.calc.datacontroller.DataController
 import com.moshy.drugcalc.dbtest.getTestingDataSource
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.drugcalc.types.datasource.*
+import io.micrometer.core.instrument.MeterRegistry
 import kotlinx.coroutines.runBlocking
 import java.util.EnumSet
 
@@ -16,17 +17,21 @@ class DataControllerTestSupport {
     }
 
     companion object {
-        fun newTestController(ro: EnumSet<RoFlag>): DataController =
-            testSource(ro).run {
+        fun newTestController(
+            ro: EnumSet<RoFlag>,
+            meterRegistry: MeterRegistry? = null,
+        ): DataController =
+            testSource(ro, meterRegistry).run {
                 val controller = DataController(
                     DataController.Config(allowDbClear = RoFlag.FORBID_CLEAR !in ro),
-                    this
+                    this,
+                    meterRegistry,
                 )
                 controller
             }
 
-        private fun testSource(ro: EnumSet<RoFlag>): DataSourceDelegate {
-            val source = getTestingDataSource()
+        private fun testSource(ro: EnumSet<RoFlag>, meterRegistry: MeterRegistry?): DataSourceDelegate {
+            val source = getTestingDataSource(meterRegistry)
             runBlocking { populateDatabase(source) }
             val newSource =
                 if (RoFlag.SOURCE in ro)

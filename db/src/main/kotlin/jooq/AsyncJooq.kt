@@ -1,5 +1,7 @@
 package com.moshy.drugcalc.db.jooq
 
+import com.moshy.drugcalc.common.metrics.recordDuration
+import io.micrometer.core.instrument.MeterRegistry
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import org.jooq.*
@@ -12,7 +14,8 @@ import java.sql.SQLException
 /** Ties a JOOQ [DSLContext] to a [CoroutineContext] that executes blocking IO. */
 internal class AsyncJooq(
     private val dsl: DSLContext,
-    private val ctx: CoroutineContext
+    private val ctx: CoroutineContext,
+    private val meterRegistry: MeterRegistry? = null,
 ) {
     /** Suspend blocking operation with context onto current continuation.
      *
@@ -45,13 +48,14 @@ internal class AsyncJooq(
      * @throws IllegalStateException if executing the SQL statement caused any other kind of error
      * @throws CancellationException if coroutine was cancelled or otherwise interrupted
      */
-    suspend fun <R> op(block: suspend AsyncJooq.() -> R): R {
-        try {
-            return block()
-        } catch (ex: DataAccessException) {
-            throw translateJooqException(ex)
+    suspend fun <R> op(operation: String, block: suspend AsyncJooq.() -> R): R =
+        meterRegistry.recordDuration("drugcalc.db.operation", "operation", operation) {
+            try {
+                block()
+            } catch (ex: DataAccessException) {
+                throw translateJooqException(ex)
+            }
         }
-    }
 }
 
 private fun translateJooqException(t: DataAccessException): Throwable {
