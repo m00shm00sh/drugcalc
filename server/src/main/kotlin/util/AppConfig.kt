@@ -21,7 +21,7 @@ internal object AppConfig {
         val audience: String = "dc",
         val issuer: String = "http://dc-app:mem/",
         val realm: String = "v0-inMemory",
-        val secret: Secret = Secret(generateRandomString(64)),
+        val secret: Secret = Secret(generateRandomSecret()),
         val timeout: Duration = 1.toDuration(DurationUnit.HOURS)
     )
 

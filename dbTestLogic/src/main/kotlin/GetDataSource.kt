@@ -2,7 +2,7 @@ package com.moshy.drugcalc.dbtest
 
 import com.moshy.drugcalc.db.getDataSource
 import com.moshy.drugcalc.types.datasource.DBConfig
-import com.moshy.drugcalc.types.datasource.DataSourceDelegate
+import com.moshy.drugcalc.types.datasource.DrugCalcDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import java.sql.Connection
 import java.sql.DriverManager
@@ -32,13 +32,13 @@ internal object TestPostgres {
 
     private val counter = AtomicInteger(0)
 
-    private class LiveDb(val name: String, val source: DataSourceDelegate)
+    private class LiveDb(val name: String, val source: DrugCalcDataSource)
 
     // Ktor's test engine may build the datasource on a different thread than the JUnit test
     // thread, so tracking must not be thread-local. Tests in this project run sequentially.
     private val live: MutableList<LiveDb> = Collections.synchronizedList(mutableListOf())
 
-    fun createDataSource(): DataSourceDelegate {
+    fun createDataSource(): DrugCalcDataSource {
         val name = "dc_test_${counter.incrementAndGet()}"
         adminConnection().use { c ->
             c.createStatement().use { it.execute("""CREATE DATABASE "$name"""") }
@@ -79,4 +79,4 @@ internal object TestPostgres {
 }
 
 /** Builds a fresh, migrated PostgreSQL-backed datasource for a single test. */
-fun getTestingDataSource(): DataSourceDelegate = TestPostgres.createDataSource()
+fun getTestingDataSource(): DrugCalcDataSource = TestPostgres.createDataSource()

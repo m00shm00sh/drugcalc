@@ -1,13 +1,13 @@
 package com.moshy.drugcalc.db
 
 import com.moshy.drugcalc.types.datasource.DBConfig
-import com.moshy.drugcalc.types.datasource.DataSourceDelegate
+import com.moshy.drugcalc.types.datasource.DrugCalcDataSource
 
 import com.zaxxer.hikari.*
 import com.zaxxer.hikari.pool.HikariPool
 import org.flywaydb.core.Flyway
 
-fun getDataSource(c: DBConfig): DataSourceDelegate {
+fun getDataSource(c: DBConfig): DrugCalcDataSource {
     val jdbcUrl = "jdbc:${c.driver}:${c.url}"
     if (c.runMigrationsOnConfig)
         runMigrations(jdbcUrl, c.user, c.password)

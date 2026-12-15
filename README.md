@@ -37,6 +37,39 @@ There are other modules used for testing only:
   - prepares test instance of data controller with various read-only modes
   - populates database with initial values
 
+## Users and authentication
+
+Users are stored in the `users` table created by the Flyway migrations. Each row contains the
+username, the encoded password hash, and an admin flag. There is intentionally no create-user HTTP
+endpoint; users are provisioned out of band.
+
+Passwords are hashed with Argon2id using the following defaults:
+
+- memory: 19456 KiB
+- iterations: 2
+- parallelism: 1
+- salt: 16 bytes
+- output: 32 bytes
+
+Hashes are stored as standard PHC strings, so their parameters travel with the hash and can be
+upgraded independently of the current defaults.
+
+Create a user (or reset an existing user’s password) with:
+
+```text
+./gradlew :server:provisionUser --args="-g alice"
+printf 'my-password\n' | ./gradlew :server:provisionUser --args="alice"
+./gradlew :server:provisionUser --args="-a -g alice"
+```
+
+With `-g` / `--generate`, the provisioner generates a random password and prints it once.
+Without `-g`, it reads one non-blank password from stdin and does not print it. `-a` / `--admin`
+promotes the user; when omitted, an existing admin flag is preserved. The normal `DB_URL`,
+`DB_USER`, and `DB_PASSWORD` environment variables are used.
+
+The temporary `dcadmin` account that was previously generated and printed at startup has been
+removed. Existing clients must re-login after users have been provisioned.
+
 ## Reverse proxy
 TLS is handled by Caddy rather than the application. The server listens on plain HTTP (loopback by default), while
 Caddy obtains and renews certificates and forwards requests to it. The included `Caddyfile` is configured through
@@ -69,6 +102,7 @@ Gradle is configured with the following tasks:
 | `run`                         | Run the server                                                       |
 | `runDocker`                   | Run using the local docker image                                     |
 | `:server:generateOpenApiSpec` | Regenerate `server/src/main/resources/openapi/documentation.yaml`    |
+| `:server:provisionUser`       | Create or update a user out of band                                  |
 
 If the server starts successfully, you'll see the following output:
 

@@ -47,7 +47,8 @@ internal fun withServer(
     client.block()
 }
 
-internal fun defaultUserService() = UserService()
+internal fun defaultUserService() =
+    UserService(InMemoryUserDataSource(), Sha256PasswordHasher())
 internal fun defaultJwtConfig() = AppConfig.Jwt(audience = "-dctest-", issuer = "http://dc-app-test:mem/")
 
 /* Rate limiting is global, so tests that do not exercise it need permissive limits;

@@ -3,8 +3,10 @@ package com.moshy.drugcalc.db
 import com.moshy.drugcalc.common.PreferredIODispatcher
 import com.moshy.drugcalc.db.generated.tables.references.*
 import com.moshy.drugcalc.db.jooq.*
-import com.moshy.drugcalc.types.datasource.DataSourceDelegate
+import com.moshy.drugcalc.types.datasource.DrugCalcDataSource
 import com.moshy.drugcalc.types.dataentry.*
+import com.moshy.drugcalc.types.login.StoredUser
+import com.moshy.drugcalc.types.login.User
 
 import com.moshy.ProxyMap
 import com.moshy.containers.*
@@ -27,7 +29,7 @@ import org.jooq.impl.*
  */
 internal class JooqDataSource(
     private val dataSource: HikariDataSource
-) : DataSourceDelegate {
+) : DrugCalcDataSource {
     private val aJooq =
         PreferredIODispatcher().let { ioDisp ->
             AsyncJooq(
@@ -130,6 +132,15 @@ internal class JooqDataSource(
             )
                 { (f) -> FrequencyName(f) }
         }
+
+    override suspend fun getUser(name: String): User? =
+        aJooq.op { getUser(name) }
+
+    override suspend fun getUserCredentials(name: String): StoredUser? =
+        aJooq.op { getUserCredentials(name) }
+
+    override suspend fun putUser(user: StoredUser): Boolean =
+        aJooq.op { putUser(user) }
 
     override fun close() {
         dataSource.close()

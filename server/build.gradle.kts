@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":calc"))
 
     implementation(libs.logback.classic)
+    implementation(libs.bouncycastle)
 
     implementation(libs.bundles.ktor.server)
     // OpenAPIConfig exposes swagger-codegen types but ktor-server-openapi declares them runtime-only.
@@ -47,6 +48,20 @@ tasks.shadowJar {
  * Override the address advertised in the generated document with:
  * `./gradlew :server:generateOpenApiSpec -PopenApiServerAddress=https://api.example.com`
  */
+/**
+ * Creates or updates a user without exposing a create-user HTTP route.
+ *
+ * Run with:
+ * `./gradlew :server:provisionUser --args="-a username"`
+ */
+tasks.register<JavaExec>("provisionUser") {
+    group = "application"
+    description = "Create or update a user out of band"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.moshy.drugcalc.server.tools.ProvisionUserKt")
+    standardInput = System.`in`
+}
+
 tasks.register<JavaExec>("generateOpenApiSpec") {
     group = "documentation"
     description = "Regenerate src/main/resources/openapi/documentation.yaml from the Ktor routes"

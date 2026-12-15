@@ -2,6 +2,7 @@ package com.moshy.drugcalc.server.http
 
 import com.moshy.drugcalc.server.http.util.*
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
+import com.moshy.drugcalc.types.login.UserRequest
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
@@ -16,6 +17,24 @@ internal class LoginApiEndpointsTest {
     /*
      * /api/login/ POST
      */
+
+    @Test
+    fun `rejects a bad password`() = withServer(RO_ALL, users) {
+        postJson("/api/login") {
+            setBody(UserRequest(TESTING_ADMIN, "wrong"))
+        }.apply {
+            assertEquals(HttpStatusCode.Unauthorized, status)
+        }
+    }
+
+    @Test
+    fun `rejects an unknown user`() = withServer(RO_ALL, users) {
+        postJson("/api/login") {
+            setBody(UserRequest("missing", "whatever"))
+        }.apply {
+            assertEquals(HttpStatusCode.Unauthorized, status)
+        }
+    }
 
     @Test
     fun testPostLogin() = withServer(RO_ALL, users) {

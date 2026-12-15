@@ -8,6 +8,7 @@ import com.moshy.drugcalc.server.http.configureModule
 import com.moshy.drugcalc.server.http.routing.util.openApiBaseDoc
 import com.moshy.drugcalc.server.http.routing.util.openApiRoutingSource
 import com.moshy.drugcalc.server.http.user.UserService
+import com.moshy.drugcalc.server.http.util.Sha256PasswordHasher
 import com.moshy.drugcalc.server.io.JsonWithLenientIsoDuration
 import com.moshy.drugcalc.server.util.AppConfig
 import com.moshy.drugcalc.types.dataentry.BlendName
@@ -19,6 +20,9 @@ import com.moshy.drugcalc.types.dataentry.FrequencyName
 import com.moshy.drugcalc.types.dataentry.FrequencyValue
 import com.moshy.drugcalc.types.datasource.DBConfig
 import com.moshy.drugcalc.types.datasource.DataSourceDelegate
+import com.moshy.drugcalc.types.datasource.UserDataSource
+import com.moshy.drugcalc.types.login.StoredUser
+import com.moshy.drugcalc.types.login.User
 import io.ktor.server.testing.runTestApplication
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
@@ -47,7 +51,7 @@ fun main(args: Array<String>) {
                         http = AppConfig.Http(),
                         jwt = AppConfig.Jwt(audience = "-dc-openapi-", issuer = "http://dc-openapi:mem/"),
                     ),
-                    userService = UserService(),
+                    userService = UserService(UnusedUserDataSource, Sha256PasswordHasher()),
                     dataController = DataController(DataController.Config(), UnusedDataSource),
                     evaluator = Evaluator(Evaluator.Config(nThreads = 1)),
                     // The docs UI is irrelevant for spec generation and would write into server/docs.
@@ -113,4 +117,12 @@ private object UnusedDataSource : DataSourceDelegate {
         unsupported()
 
     private fun unsupported(): Nothing = error("data source is not available during OpenAPI generation")
+}
+
+private object UnusedUserDataSource : UserDataSource {
+    override suspend fun getUser(name: String): User = unsupported()
+    override suspend fun getUserCredentials(name: String): StoredUser = unsupported()
+    override suspend fun putUser(user: StoredUser): Boolean = unsupported()
+
+    private fun unsupported(): Nothing = error("user data source is not available during OpenAPI generation")
 }
