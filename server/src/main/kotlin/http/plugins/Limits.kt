@@ -5,6 +5,7 @@ import com.moshy.drugcalc.server.http.routing.configureApiRoutes
 import com.moshy.drugcalc.server.util.AppConfig
 import io.ktor.server.application.*
 import io.ktor.server.plugins.bodylimit.*
+import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.ratelimit.*
 import io.ktor.server.request.path
@@ -13,7 +14,8 @@ import io.ktor.server.request.path
 internal val GLOBAL_RATE_LIMIT = RateLimitName("AppThroughputRateLimiter")
 
 /** install: [RequestBodyLimit], [RateLimit] */
-internal fun Application.configureLimits(limits: AppConfig.Http.Limits) {
+internal fun Application.configureLimits() {
+    val limits: AppConfig.Http.Limits by dependencies
     install(RequestBodyLimit) {
         bodyLimit {
             limits.requestBodyLimit

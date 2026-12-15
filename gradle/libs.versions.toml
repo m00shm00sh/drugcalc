@@ -45,6 +45,7 @@ kx-dataframe = { module = "org.jetbrains.kotlinx:dataframe", version.ref = "kx-d
 kx-html = { module = "org.jetbrains.kotlinx:kotlinx-html", version.ref = "kx-html-version" }
 
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor-version" }
+ktor-server-di = { module = "io.ktor:ktor-server-di", version.ref = "ktor-version" }
 ktor-server-openapi = { module = "io.ktor:ktor-server-openapi", version.ref = "ktor-version" }
 ktor-server-swagger = { module = "io.ktor:ktor-server-swagger", version.ref = "ktor-version" }
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor-version" }
@@ -93,7 +94,8 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = {module = "org.junit.platform:junit-platform-launcher" }
 
 [bundles]
-ktor-server = [ "ktor-server-core", "ktor-server-openapi", "ktor-server-swagger", "ktor-server-content-negotiation",
+ktor-server = [ "ktor-server-core", "ktor-server-di", "ktor-server-openapi", "ktor-server-swagger",
+        "ktor-server-content-negotiation",
         "ktor-serialization-kotlinx-json", "ktor-server-host-common", "ktor-server-status-pages",
         "ktor-server-auth", "ktor-server-auth-jwt", "ktor-server-body-limit", "ktor-server-rate-limit",
         "ktor-server-forwarded-header", "ktor-server-resources", "ktor-server-netty"

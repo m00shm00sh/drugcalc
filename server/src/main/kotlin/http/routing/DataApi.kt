@@ -11,9 +11,9 @@ import com.moshy.drugcalc.calc.calc.TRANSFORMER_FREQ_INFO
 import com.moshy.drugcalc.calc.calc.getTransformersInfo
 import com.moshy.drugcalc.server.http.routing.util.*
 import com.moshy.drugcalc.server.util.AccessException
-import com.moshy.drugcalc.server.util.AppConfig
 import com.moshy.drugcalc.types.calccommand.TransformerInfo
 import io.ktor.resources.*
+import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.*
 import kotlin.time.Duration
 
@@ -133,10 +133,8 @@ internal class DataRoute {
 
 
 
-internal fun Route.configureDataRoutes(
-    flags: AppConfig.DevFlags,
-    dataController: DataController,
-) {
+internal fun Route.configureDataRoutes() {
+    val dataController: DataController by dependencies
     authenticatedAsAdmin {
         post<DataRoute, Data, Unit> { _, newData ->
             requireOperationSucceeded { dataController.putEntries(newData) }
