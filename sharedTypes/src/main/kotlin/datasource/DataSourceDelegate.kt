@@ -29,7 +29,7 @@ import kotlin.time.Instant
  *  Note: no pagination is done. It is expected that the controller caches the list and extracts and appropriate
  *        slice. This simplifies caching as only the whole list needs to be valid
  */
-interface DataSourceDelegate {
+interface DataSourceDelegate : AutoCloseable {
     /** Update multiple compounds.
      *
      * Returns true if any value was updated.
@@ -117,9 +117,6 @@ interface DataSourceDelegate {
 
     /** Get frequency names that were created or updated after some [timestamp]. */
     suspend fun getFrequencyNamesCreatedOrUpdatedAfterTimestamp(timestamp: Instant): ListAsSortedSet<FrequencyName>
-
-    /** Release any resources held by this delegate (for example, a connection pool). */
-    fun close() {}
 
     fun DataSourceDelegate.uoe(): Nothing = throw UnsupportedOperationException()
 
