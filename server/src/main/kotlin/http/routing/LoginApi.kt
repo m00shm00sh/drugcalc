@@ -9,6 +9,7 @@ import com.moshy.drugcalc.types.login.LoginResponse
 import com.moshy.drugcalc.types.login.UserRequest
 import io.ktor.resources.Resource
 import io.ktor.server.auth.authenticate
+import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.*
 
 
@@ -21,11 +22,10 @@ internal class AuthTestRoute {
     internal class Role(val parent: AuthTestRoute)
 }
 
-internal fun Route.configureLoginRoutes(
-    flags: AppConfig.DevFlags,
-    jwt: JwtService,
-    userService: UserService,
-) {
+internal fun Route.configureLoginRoutes() {
+    val flags: AppConfig.DevFlags by dependencies
+    val jwt: JwtService by dependencies
+    val userService: UserService by dependencies
     post<LoginRoute, UserRequest, LoginResponse> { _, req ->
         val user = userService.authenticate(req.name, req.pass)
             ?: throw AuthenticationFailure("bad login")

@@ -8,11 +8,13 @@ import io.ktor.serialization.JsonConvertException
 import io.ktor.server.application.*
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.PayloadTooLargeException
+import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 
 /** install: [StatusPages] */
-internal fun Application.configureExceptions(flags: AppConfig.DevFlags) {
+internal fun Application.configureExceptions() {
+    val flags: AppConfig.DevFlags by dependencies
     install(StatusPages) {
         val logger = logger("server: ExceptionRenderer")
         exception<Throwable> { call, cause ->
