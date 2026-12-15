@@ -116,6 +116,8 @@ private object UnusedDataSource : DataSourceDelegate {
     override suspend fun getFrequencyNamesCreatedOrUpdatedAfterTimestamp(timestamp: Instant): ListAsSortedSet<FrequencyName> =
         unsupported()
 
+    override fun close() {}
+
     private fun unsupported(): Nothing = error("data source is not available during OpenAPI generation")
 }
 
