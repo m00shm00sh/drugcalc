@@ -13,6 +13,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.plugins.di.provide
 import io.ktor.server.testing.testApplication
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import java.util.EnumSet
 import kotlin.time.Duration.Companion.hours
 
@@ -24,19 +25,24 @@ internal fun withServer(
     jwtConfig: AppConfig.Jwt = defaultJwtConfig(),
     // for overriding limits (e.g. tight limits in tests)
     limits: AppConfig.Http.Limits = defaultTestLimits(),
+    metrics: AppConfig.Metrics = AppConfig.Metrics(),
+    meterRegistry: PrometheusMeterRegistry? = null,
     block: suspend HttpClient.() -> Unit
 ) = testApplication {
     val config = AppConfig.App(
         AppConfig.DevFlags(httpDevMode = true, sendStackTrace = true, enableTestonlyEndpoints = true),
         db = UNUSED_DB_CONFIG,
         http = AppConfig.Http(limits = limits),
-        jwt = jwtConfig
+        jwt = jwtConfig,
+        metrics = metrics,
     )
     application {
         configureModule(config) {
+            if (meterRegistry != null)
+                provide<PrometheusMeterRegistry> { meterRegistry }
             provide<UserService> { userService }
-            provide<DataController> { DataControllerTestSupport.newTestController(ro) }
-            provide<Evaluator> { Evaluator(config.evaluator) }
+            provide<DataController> { DataControllerTestSupport.newTestController(ro, meterRegistry) }
+            provide<Evaluator> { Evaluator(config.evaluator, meterRegistry = meterRegistry) }
         }
     }
     val client = createClient {

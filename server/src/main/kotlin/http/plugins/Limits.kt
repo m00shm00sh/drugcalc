@@ -33,7 +33,7 @@ internal fun Application.configureLimits() {
          */
         global {
             requestKey { call -> call.request.origin.remoteAddress }
-            requestWeight { call, _ -> if (call.isHeartbeat()) 0 else 1 }
+            requestWeight { call, _ -> if (call.isExemptFromRateLimit()) 0 else 1 }
             rateLimiter(
                 limit = limits.clientRateLimit.num,
                 refillPeriod = limits.clientRateLimit.time,
@@ -50,5 +50,5 @@ internal fun Application.configureLimits() {
     }
 }
 
-private fun ApplicationCall.isHeartbeat(): Boolean =
-    request.path().trimEnd('/') == HEARTBEAT_PATH
+private fun ApplicationCall.isExemptFromRateLimit(): Boolean =
+    request.path().trimEnd('/') in setOf(HEARTBEAT_PATH, METRICS_PATH)

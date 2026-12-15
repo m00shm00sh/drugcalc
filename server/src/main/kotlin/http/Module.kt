@@ -15,6 +15,9 @@ import com.moshy.drugcalc.types.datasource.UserDataSource
 import io.ktor.server.application.*
 import io.ktor.server.plugins.di.*
 import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import kotlinx.serialization.json.Json
 
 // main ktor entrypoint
@@ -39,6 +42,7 @@ internal fun Application.configureModule(
         provide<AppConfig.Http> { config.http }
         provide<AppConfig.Http.Limits> { config.http.limits }
         provide<AppConfig.Jwt> { config.jwt }
+        provide<AppConfig.Metrics> { config.metrics }
         provide<DBConfig> { config.db }
         provide<DataController.Config> { config.datacontroller }
         provide<Evaluator.Config> { config.evaluator }
@@ -46,11 +50,18 @@ internal fun Application.configureModule(
 
         configureDependencies()
 
+        if (config.metrics.enabled) {
+            provideIfAbsent<PrometheusMeterRegistry> {
+                PrometheusMeterRegistry(PrometheusConfig.DEFAULT).also {
+                    it.config().commonTags("application", "drugcalc")
+                }
+            }
+        }
         provideIfAbsent<PasswordHasher> { Argon2PasswordHasher() }
         provideIfAbsent<DrugCalcDataSource> {
             val appConfig = resolve<AppConfig.App>()
             val source = try {
-                getDataSource(resolve<DBConfig>())
+                getDataSource(resolve<DBConfig>(), resolve<MeterRegistry?>())
             } catch (t: Throwable) {
                 val (_, cause) = getDataInitFailure(t) ?: throw t
                 throw IllegalArgumentException("DB init failed; verify config file contents", cause)
@@ -68,9 +79,15 @@ internal fun Application.configureModule(
             UserService(resolve<UserDataSource>(), resolve<PasswordHasher>())
         }
         provideIfAbsent<DataController> {
-            DataController(resolve<DataController.Config>(), resolve<DataSourceDelegate>())
+            DataController(
+                resolve<DataController.Config>(),
+                resolve<DataSourceDelegate>(),
+                resolve<MeterRegistry?>(),
+            )
         }
-        provideIfAbsent<Evaluator> { Evaluator(resolve<Evaluator.Config>()) }
+        provideIfAbsent<Evaluator> {
+            Evaluator(resolve<Evaluator.Config>(), meterRegistry = resolve<MeterRegistry?>())
+        }
         provideIfAbsent<JwtService> {
             JwtService(resolve<AppConfig.Jwt>(), resolve<UserService>())
         }
@@ -82,6 +99,7 @@ internal fun Application.configureModule(
     configureSerialization()
     configureSecurity()
     configureApiRoutes(installApiDocs)
+    configureMetrics()
 }
 
 /*
