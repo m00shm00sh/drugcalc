@@ -19,6 +19,7 @@ internal interface CompoundsUpdater {
     val halfLife: Duration?
     val pctActive: Double?
     val note: String?
+    val tCmax: Duration?
 }
 
 @Suppress("unused")
@@ -29,6 +30,7 @@ internal interface Compound {
     val halfLife: Duration
     val pctActive: Double?
     val note: String?
+    val tCmax: Duration?
 }
 
 @Suppress("unused")
@@ -86,6 +88,7 @@ private fun dfToMap(df: DataFrame<CompoundsUpdater>, startOffset: Int = 0): Map<
                         halfLife?.let { put("halfLife", it) }
                         pctActive?.let { put("pctActive", it) }
                         note.convertHyphenMarkerToEmptyString()?.let { put("note", it) }
+                        tCmax?.let { put("tCmax", it) }
                     }.let { ProxyMap<CompoundInfo>(it) }
                     put(name, pmInfo)
                 } catch (e: IllegalArgumentException) {
@@ -113,6 +116,7 @@ private fun dfToMap(df: DataFrame<Compound>, startOffset: Int = 0): Map<Compound
                         put("halfLife", halfLife)
                         pctActive?.let { put("pctActive", it) }
                         note.convertHyphenMarkerToEmptyString()?.let { put("note", it) }
+                        tCmax?.let { put("tCmax", it) }
                     }.let {
                         /* we have enough null=>default that deferring to ProxyMap.createObject is simpler since it
                          * takes care of the constructor.callBy details for us
