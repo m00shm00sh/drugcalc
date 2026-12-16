@@ -9,6 +9,7 @@ version = "0.0.1"
 dependencies {
     implementation(libs.kproxymap)
     implementation(libs.kx.serialization)
+    implementation(libs.micrometer.core)
     api(libs.bundles.db.deps)
     jooqCodegen(libs.jooq.meta.extensions)
     implementation(project(":sharedLogic"))

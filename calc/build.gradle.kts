@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":sharedTypes"))
 
     implementation(libs.kx.serialization)
+    implementation(libs.micrometer.core)
 
     testImplementation(project(":sharedTestLogic"))
     testImplementation(project(":dbTestLogic"))

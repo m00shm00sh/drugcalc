@@ -89,6 +89,25 @@ DRUGCALC_DOMAIN=drugcalc.example.com ACME_EMAIL=admin@example.com caddy run --co
 
 For local development, omit `DRUGCALC_DOMAIN`; Caddy serves `https://localhost` using its locally-trusted CA.
 
+## Observability
+
+The server exposes Prometheus metrics through [Micrometer] at `GET /metrics`. Metrics are enabled by
+default and can be disabled with `METRICS_ENABLED=false`. Access to the endpoint is restricted to
+loopback addresses by default; configure the IP whitelist with `METRICS_IP_WHITELIST` (comma-separated
+IPs or CIDR ranges, for example `127.0.0.1,10.0.0.0/8`) or the `metrics.ipWhitelist` config property.
+The whitelist uses the client address resolved by `X-Forwarded-For` when behind Caddy. The metrics
+endpoint is excluded from request metrics and rate limiting.
+
+Available metrics include:
+
+- Ktor HTTP server request timers, active request gauge, and response status/route tags
+- JVM and system metrics (memory, GC, threads, classes, compilation, CPU, file descriptors, uptime)
+- HikariCP connection pool gauges and acquisition/usage timers (`hikaricp_*`)
+- Caffeine/Aedile cache statistics for the data controller caches (`cache_*`, tagged with `cache`)
+- Application metrics: `drugcalc_calc_evaluate_seconds`, `drugcalc_calc_cycles_total`,
+  `drugcalc_auth_login_total`, `drugcalc_data_mutation_seconds`, and
+  `drugcalc_db_operation_seconds`
+
 ## Building
 Gradle is configured with the following tasks:
 
@@ -125,5 +144,6 @@ If the server starts successfully, you'll see the following output:
 [ktor-auth]: https://start.ktor.io/p/auth
 [ktor-auth-jwt]: https://start.ktor.io/p/auth-jwt
 [hoplite]: https://github.com/sksamuel/hoplite
+[Micrometer]: https://micrometer.io/
 
 ; <!-- | [OpenAPI](https://start.ktor.io/p/openapi)                             | Serves OpenAPI documentation                                                       | !-->

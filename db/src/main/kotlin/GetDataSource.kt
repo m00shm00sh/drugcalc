@@ -2,12 +2,13 @@ package com.moshy.drugcalc.db
 
 import com.moshy.drugcalc.types.datasource.DBConfig
 import com.moshy.drugcalc.types.datasource.DrugCalcDataSource
+import io.micrometer.core.instrument.MeterRegistry
 
 import com.zaxxer.hikari.*
 import com.zaxxer.hikari.pool.HikariPool
 import org.flywaydb.core.Flyway
 
-fun getDataSource(c: DBConfig): DrugCalcDataSource {
+fun getDataSource(c: DBConfig, meterRegistry: MeterRegistry? = null): DrugCalcDataSource {
     val jdbcUrl = "jdbc:${c.driver}:${c.url}"
     if (c.runMigrationsOnConfig)
         runMigrations(jdbcUrl, c.user, c.password)
@@ -24,9 +25,11 @@ fun getDataSource(c: DBConfig): DrugCalcDataSource {
         }
         c.maxPoolSize?.let { maximumPoolSize = it }
         c.connectTimeout?.let { connectionTimeout = it }
+        if (meterRegistry != null)
+            setMetricRegistry(meterRegistry)
     }
     val source = HikariDataSource(config)
-    return JooqDataSource(source)
+    return JooqDataSource(source, meterRegistry)
 }
 
 /** Apply all pending Flyway migrations for [jdbcUrl]. */

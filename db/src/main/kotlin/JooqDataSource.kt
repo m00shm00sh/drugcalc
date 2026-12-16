@@ -11,6 +11,7 @@ import com.moshy.drugcalc.types.login.User
 import com.moshy.ProxyMap
 import com.moshy.containers.*
 import com.zaxxer.hikari.*
+import io.micrometer.core.instrument.MeterRegistry
 import kotlin.time.Instant
 import kotlinx.coroutines.*
 import org.jooq.*
@@ -28,7 +29,8 @@ import org.jooq.impl.*
  *  ```
  */
 internal class JooqDataSource(
-    private val dataSource: HikariDataSource
+    private val dataSource: HikariDataSource,
+    meterRegistry: MeterRegistry? = null,
 ) : DrugCalcDataSource {
     private val aJooq =
         PreferredIODispatcher().let { ioDisp ->
@@ -40,18 +42,19 @@ internal class JooqDataSource(
                         set(ExecutorProvider(ioDisp::asExecutor))
                     }
                 ),
-                ioDisp + CoroutineName("Jooq-SuspendIO")
+                ioDisp + CoroutineName("Jooq-SuspendIO"),
+                meterRegistry,
             )
         }
 
     override suspend fun getCompoundNames(): ListAsSortedSet<CompoundBase> =
-        aJooq.op {
+        aJooq.op("getCompoundNames") {
             getNames(COMPOUNDS, null, COMPOUNDS.NAME)
                 { (c) -> CompoundBase(c) }
         }
 
     override suspend fun getVariantsForCompound(forName: CompoundBase): ListAsSortedSet<String>? =
-        aJooq.op {
+        aJooq.op("getVariantsForCompound") {
             val names = getNames(
                 COMPOUNDS, COMPOUNDS.NAME.eq(forName.value),
                 COMPOUNDS.VARIANT
@@ -64,48 +67,48 @@ internal class JooqDataSource(
         }
 
     override suspend fun getCompounds(names: Collection<CompoundName>): Map<CompoundName, CompoundInfo> =
-        aJooq.op { getCompounds(names) }
+        aJooq.op("getCompounds") { getCompounds(names) }
 
     override suspend fun updateCompounds(compounds: Map<CompoundName, ProxyMap<CompoundInfo>>): Boolean =
-        aJooq.op { updateCompounds(compounds) }
+        aJooq.op("updateCompounds") { updateCompounds(compounds) }
 
     override suspend fun getBlendNames(): ListAsSortedSet<BlendName> =
-        aJooq.op {
+        aJooq.op("getBlendNames") {
             getNames(BLENDS, null, BLENDS.NAME)
                 { (b) -> BlendName(b) }
         }
 
     override suspend fun getBlends(names: Collection<BlendName>): Map<BlendName, BlendValue> =
-        aJooq.op { getBlends(names) }
+        aJooq.op("getBlends") { getBlends(names) }
 
     override suspend fun getFrequencyNames(): ListAsSortedSet<FrequencyName> =
-        aJooq.op {
+        aJooq.op("getFrequencyNames") {
             getNames(FREQUENCIES, null, FREQUENCIES.NAME)
                 { (f) -> FrequencyName(f) }
         }
 
     override suspend fun getFrequencies(names: Collection<FrequencyName>): Map<FrequencyName, FrequencyValue> =
-        aJooq.op { getFrequencies(names) }
+        aJooq.op("getFrequencies") { getFrequencies(names) }
 
     override suspend fun putBulk(
         compounds: Map<CompoundName, CompoundInfo>,
         blends: Map<BlendName, BlendValue>,
         frequencies: Map<FrequencyName, FrequencyValue>
-    ): Boolean = aJooq.op { putBulk(compounds, blends, frequencies) }
+    ): Boolean = aJooq.op("putBulk") { putBulk(compounds, blends, frequencies) }
 
     override suspend fun deleteBulk(
         compounds: Collection<CompoundName>,
         blends: Collection<BlendName>,
         frequencies: Collection<FrequencyName>
-    ): Boolean = aJooq.op { deleteBulk(compounds, blends, frequencies) }
+    ): Boolean = aJooq.op("deleteBulk") { deleteBulk(compounds, blends, frequencies) }
 
     override suspend fun isDbEmpty(): Boolean =
-        aJooq.op { isDbEmpty() }
+        aJooq.op("isDbEmpty") { isDbEmpty() }
 
     override suspend fun getCompoundNamesCreatedOrUpdatedAfterTimestamp(
         timestamp: Instant
     ): ListAsSortedSet<CompoundName> =
-        aJooq.op {
+        aJooq.op("getCompoundNamesCreatedOrUpdatedAfterTimestamp") {
             getNamesCreatedOrUpdatedAfterTimestamp(
                 timestamp,
                 COMPOUNDS, COMPOUNDS.CREATED, COMPOUNDS.UPDATED, COMPOUNDS.NAME, COMPOUNDS.VARIANT
@@ -114,7 +117,7 @@ internal class JooqDataSource(
         }
 
     override suspend fun getBlendNamesCreatedOrUpdatedAfterTimestamp(timestamp: Instant): ListAsSortedSet<BlendName> =
-        aJooq.op {
+        aJooq.op("getBlendNamesCreatedOrUpdatedAfterTimestamp") {
             getNamesCreatedOrUpdatedAfterTimestamp(
                 timestamp,
                 BLENDS, BLENDS.CREATED, BLENDS.UPDATED, BLENDS.NAME
@@ -125,7 +128,7 @@ internal class JooqDataSource(
     override suspend fun getFrequencyNamesCreatedOrUpdatedAfterTimestamp(
         timestamp: Instant
     ): ListAsSortedSet<FrequencyName> =
-        aJooq.op {
+        aJooq.op("getFrequencyNamesCreatedOrUpdatedAfterTimestamp") {
             getNamesCreatedOrUpdatedAfterTimestamp(
                 timestamp,
                 FREQUENCIES, FREQUENCIES.CREATED, FREQUENCIES.UPDATED, FREQUENCIES.NAME
@@ -134,13 +137,13 @@ internal class JooqDataSource(
         }
 
     override suspend fun getUser(name: String): User? =
-        aJooq.op { getUser(name) }
+        aJooq.op("getUser") { getUser(name) }
 
     override suspend fun getUserCredentials(name: String): StoredUser? =
-        aJooq.op { getUserCredentials(name) }
+        aJooq.op("getUserCredentials") { getUserCredentials(name) }
 
     override suspend fun putUser(user: StoredUser): Boolean =
-        aJooq.op { putUser(user) }
+        aJooq.op("putUser") { putUser(user) }
 
     override fun close() {
         dataSource.close()

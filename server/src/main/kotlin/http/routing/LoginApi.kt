@@ -1,5 +1,6 @@
 package com.moshy.drugcalc.server.http.routing
 
+import com.moshy.drugcalc.common.metrics.incrementCounter
 import com.moshy.drugcalc.server.http.*
 import com.moshy.drugcalc.server.http.plugins.AuthenticationFailure
 import com.moshy.drugcalc.server.http.routing.util.*
@@ -11,6 +12,7 @@ import io.ktor.resources.Resource
 import io.ktor.server.auth.authenticate
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.*
+import io.micrometer.core.instrument.MeterRegistry
 
 
 @Resource("login")
@@ -26,9 +28,19 @@ internal fun Route.configureLoginRoutes() {
     val flags: AppConfig.DevFlags by dependencies
     val jwt: JwtService by dependencies
     val userService: UserService by dependencies
+    val meterRegistry: MeterRegistry? by dependencies
     post<LoginRoute, UserRequest, LoginResponse> { _, req ->
-        val user = userService.authenticate(req.name, req.pass)
-            ?: throw AuthenticationFailure("bad login")
+        val user = try {
+            userService.authenticate(req.name, req.pass)
+        } catch (t: Throwable) {
+            meterRegistry.incrementCounter("drugcalc.auth.login", "outcome", "error")
+            throw t
+        }
+        if (user == null) {
+            meterRegistry.incrementCounter("drugcalc.auth.login", "outcome", "failure")
+            throw AuthenticationFailure("bad login")
+        }
+        meterRegistry.incrementCounter("drugcalc.auth.login", "outcome", "success")
         val token = jwt.createToken(user)
         LoginResponse(token)
     }
