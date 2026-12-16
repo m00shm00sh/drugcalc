@@ -1,11 +1,15 @@
 package com.moshy.drugcalc.calc.calc
 
 import com.moshy.drugcalc.types.calccommand.*
+import com.moshy.drugcalc.types.dataentry.CompoundBase
 import com.moshy.drugcalc.commontest.*
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.*
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.test.assertNotNull
 import kotlin.time.*
 
@@ -25,6 +29,82 @@ internal class CycleTest {
     @MethodSource("testArgsForEvaluateAndReduceCompoundCycles")
     fun testEvaluateAndReduceCompoundCycles(name: String, a: CheckArg<CycleResult, EvaluateAndReduceCompoundCyclesP>) =
         a.invoke { evaluateAndReduceCompoundCycles(cycle, config).mapKeys { (k, _) -> k.value } }
+
+    @Test
+    fun `compoundCycle with tCmax rises linearly then decays from the peak`() {
+        val cfg = Config(ONE_DAY, 0.01, false)
+        val data = evaluateAndReduceCompoundCycles(
+            listOf(DecodedCycle("foo", 100.0, 2.0, 0, 10, listOf(100), tCmax = 2.0)),
+            cfg
+        ).getValue(CompoundBase("foo"))
+        val lambda = ln(2.0) / 2.0
+        assertAll(
+            { assertEquals(0.0, data[0], "zero at administration") },
+            { assertEquals(50.0, data[1], "halfway up the linear rise") },
+            { assertEquals(100.0, data[2], "peak at tCmax") },
+            { assertEquals(100.0 * exp(-lambda), data[3], "decay starts at tCmax") },
+            { assertEquals(50.0, data[4], "one half-life after tCmax") }
+        )
+    }
+
+    @Test
+    fun `compoundCycle with fractional tCmax samples the continuous curve`() {
+        val cfg = Config(ONE_DAY, 0.01, false)
+        val data = evaluateAndReduceCompoundCycles(
+            listOf(DecodedCycle("foo", 100.0, 2.0, 0, 10, listOf(100), tCmax = 1.5)),
+            cfg
+        ).getValue(CompoundBase("foo"))
+        val lambda = ln(2.0) / 2.0
+        assertAll(
+            { assertEquals(0.0, data[0]) },
+            { assertEquals(100.0 * (1.0 / 1.5), data[1]) },
+            { assertEquals(100.0 * exp(-0.5 * lambda), data[2]) }
+        )
+    }
+
+    @Test
+    fun `compoundCycle with tCmax extends the decay tail`() {
+        val cfg = Config(ONE_DAY, 10.0, false)
+        fun cycleVals(tCmax: Double) =
+            evaluateAndReduceCompoundCycles(
+                listOf(DecodedCycle("foo", 100.0, 1.0, 0, 1, listOf(100), tCmax = tCmax)),
+                cfg
+            ).getValue(CompoundBase("foo"))
+        val immediate = cycleVals(0.0)
+        val delayed = cycleVals(3.0)
+        assertAll(
+            { assertEquals(4, immediate.size) },
+            { assertEquals(12.5, immediate[3], 1e-9) },
+            { assertEquals(7, delayed.size) },
+            { assertEquals(12.5, delayed[6], 1e-9) }
+        )
+    }
+
+    @Test
+    fun `compoundCycle with tCmax and dose at cutoff is empty`() {
+        val cfg = Config(ONE_DAY, 0.01, false)
+        val data = evaluateAndReduceCompoundCycles(
+            listOf(DecodedCycle("foo", cfg.cutoffMilligrams, 2.0, 0, 10, listOf(10), tCmax = 2.0)),
+            cfg
+        )
+        assertTrue(data.isEmpty())
+    }
+
+    @Test
+    fun `compoundCycle with tCmax overlaps redoses by superposition`() {
+        val cfg = Config(ONE_DAY, 0.01, false)
+        val data = evaluateAndReduceCompoundCycles(
+            listOf(DecodedCycle("foo", 100.0, 2.0, 0, 2, listOf(2), tCmax = 2.0)),
+            cfg
+        ).getValue(CompoundBase("foo"))
+        val lambda = ln(2.0) / 2.0
+        assertAll(
+            { assertEquals(0.0, data[0]) },
+            { assertEquals(50.0, data[1]) },
+            { assertEquals(100.0, data[2]) },
+            { assertEquals(100.0 * exp(-lambda) + 50.0, data[3]) }
+        )
+    }
 
 
     internal companion object {

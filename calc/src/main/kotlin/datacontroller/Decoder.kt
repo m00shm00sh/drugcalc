@@ -118,7 +118,8 @@ class Decoder(
                         DecodedCycle(
                             cName.compound.value,
                             dose * cInfo.pctActive, cInfo.halfLife / tickDuration,
-                            tcStart, tcDuration, tcFreqVals
+                            tcStart, tcDuration, tcFreqVals,
+                            tCmax = cInfo.tCmax / tickDuration
                         )
                     )
                 } else {
@@ -232,6 +233,7 @@ class Decoder(
         }
 
         val halfLife = cInfo.halfLife / tickDuration
+        val tCmax = cInfo.tCmax / tickDuration
         return groups.map { (k, times) ->
             val groupDose = scaledBase + k * scaledAdd
             val groupStart = tcStart + times.first()
@@ -239,14 +241,16 @@ class Decoder(
                 // A single dose still needs a positive duration and frequency; [2] prevents a redose.
                 DecodedCycle(
                     compoundName.compound.value, groupDose, halfLife,
-                    groupStart, 1, listOf(2)
+                    groupStart, 1, listOf(2),
+                    tCmax = tCmax
                 )
             } else {
                 DecodedCycle(
                     compoundName.compound.value, groupDose, halfLife,
                     groupStart,
                     times.last() - times.first(),
-                    times.zipWithNext { a, b -> b - a }
+                    times.zipWithNext { a, b -> b - a },
+                    tCmax = tCmax
                 )
             }
         }
