@@ -163,7 +163,7 @@ private fun Repl.registerSectionalHandlersForNew(forData: ForData) {
     registerSectionalHandlers(forData)
     this["new"] {
         help = "add new entry (semantics depend on current section)"
-        val uCompoundKw = "{halfLife|pctActive|note}*"
+        val uCompoundKw = "{halfLife|pctActive|note|tCmax}*"
         usage = """
                 $name
                 compound-name variant $uCompoundKw
@@ -182,7 +182,7 @@ private fun Repl.registerSectionalHandlersForUpdate(forData: ForData) {
     registerSectionalHandlers(forData)
     this["update"] {
         help = "add update entry (semantics depend on current section)"
-        val uCompoundKw = "{halfLife|pctActive|note}*"
+        val uCompoundKw = "{halfLife|pctActive|note|tCmax}*"
         usage = "$name compound-name variant $uCompoundKw"
         handler = forData.handleDataUpdate()
     }
@@ -791,6 +791,9 @@ private val compoundInfoRemap = mapOf(
     aliasName("ac", CompoundInfo::pctActive),
     id(name(CompoundInfo::note)),
     aliasName("n", CompoundInfo::note),
+    id(name(CompoundInfo::tCmax)),
+    aliasName("tcmax", CompoundInfo::tCmax),
+    aliasName("tm", CompoundInfo::tCmax),
 )
 
 internal fun Map<String, String>.toCompoundUpdater(): ProxyMap<CompoundInfo> =
@@ -799,6 +802,7 @@ internal fun Map<String, String>.toCompoundUpdater(): ProxyMap<CompoundInfo> =
             m["halfLife"]?.let { put("halfLife", Duration.parse(it)) }
             m["pctActive"]?.let { put("pctActive", it.toDouble()) }
             m["note"]?.let { put("note", it) }
+            m["tCmax"]?.let { put("tCmax", Duration.parse(it)) }
         }.let { ProxyMap<CompoundInfo>(it) }
     }
 
