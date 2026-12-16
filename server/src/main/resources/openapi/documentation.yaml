@@ -270,6 +270,8 @@ paths:
                   type: string
                 pctActive:
                   type: number
+                tCmax:
+                  type: string
         required: true
       responses:
         "200":
@@ -600,7 +602,8 @@ components:
       type: object
       title: CompoundInfo
       description: 'CompoundInfo describes a compound: a positive half-life, a percent
-        active dose in (0.0, 1.0], and an optional note.'
+        active dose in (0.0, 1.0], an optional note, and an optional time to peak
+        concentration (tCmax).'
       required:
       - halfLife
       properties:
@@ -613,6 +616,10 @@ components:
         note:
           type: string
           description: Miscellaneous note.
+        tCmax:
+          type: string
+          description: Optional time to peak concentration duration string; must be
+            nonnegative. Defaults to zero (immediate peak).
     BlendValue:
       type: object
       title: BlendValue
@@ -697,6 +704,10 @@ components:
         pctActive:
           type: number
           description: Percent active dose; value in (0.0, 1.0].
+        tCmax:
+          type: string
+          description: Optional time to peak concentration duration string; must be
+            nonnegative.
     RampedDose:
       type: object
       nullable: true

@@ -196,12 +196,15 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
             schema.title == "CompoundInfo" -> schema
                 .withDescription(
                     "CompoundInfo describes a compound: a positive half-life, a percent active " +
-                        "dose in (0.0, 1.0], and an optional note."
+                        "dose in (0.0, 1.0], an optional note, and an optional time to peak " +
+                        "concentration (tCmax)."
                 )
                 .updatePropertyDescriptions(
                     "halfLife" to "Half-life duration string; must be positive.",
                     "pctActive" to "Percent active dose; value in (0.0, 1.0].",
                     "note" to "Miscellaneous note.",
+                    "tCmax" to "Optional time to peak concentration duration string; must be " +
+                        "nonnegative. Defaults to zero (immediate peak).",
                 )
 
             // The component is still titled with its pre-rename generic name at this point.
@@ -211,6 +214,8 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                     "halfLife" to "Half-life duration string; must be positive.",
                     "pctActive" to "Percent active dose; value in (0.0, 1.0].",
                     "note" to "Miscellaneous note.",
+                    "tCmax" to "Optional time to peak concentration duration string; must be " +
+                        "nonnegative.",
                 )
 
             schema.title == "BlendValue" -> schema
