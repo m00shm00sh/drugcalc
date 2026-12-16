@@ -22,6 +22,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.assertDoesNotThrow
 import java.util.EnumSet
 
+import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
@@ -424,7 +425,8 @@ internal class DataControllerTest {
     fun upsertCompounds() = runTestWithTempController(RO(RoFlag.FORBID_CLEAR)) {
         val u0Name = CompoundName(CompoundBase("testosterone"), "enanthate")
         val u0Time = 999.toDuration(DurationUnit.DAYS)
-        val u0Data = CompoundInfo(u0Time)
+        val u0TCmax = 3.toDuration(DurationUnit.HOURS)
+        val u0Data = CompoundInfo(u0Time, tCmax = u0TCmax)
         val u1Name = CompoundName(CompoundBase("testosterone"), "propionate")
         val u1Time = 99.toDuration(DurationUnit.DAYS)
         val u1Data = CompoundInfo(u1Time)
@@ -434,7 +436,9 @@ internal class DataControllerTest {
 
         assertAll(
             { assertEquals(u0Time, compounds[u0Name]?.halfLife) },
-            { assertEquals(u1Time, compounds[u1Name]?.halfLife) }
+            { assertEquals(u0TCmax, compounds[u0Name]?.tCmax) },
+            { assertEquals(u1Time, compounds[u1Name]?.halfLife) },
+            { assertEquals(Duration.ZERO, compounds[u1Name]?.tCmax) }
         )
     }
 
@@ -442,7 +446,8 @@ internal class DataControllerTest {
     fun updateCompounds() = runTestWithTempController(RO(RoFlag.FORBID_CLEAR)) {
         val u0Name = CompoundName(CompoundBase("testosterone"), "enanthate")
         val u0Time = 999.toDuration(DurationUnit.DAYS)
-        val u0Data = ProxyMap<CompoundInfo>("halfLife" to u0Time)
+        val u0TCmax = 5.toDuration(DurationUnit.HOURS)
+        val u0Data = ProxyMap<CompoundInfo>("halfLife" to u0Time, "tCmax" to u0TCmax)
         val u1Name = CompoundName(CompoundBase("testosterone"), "propionate")
         val u1Time = 99.toDuration(DurationUnit.DAYS)
         val u1Data = ProxyMap<CompoundInfo>("halfLife" to u1Time)
@@ -452,7 +457,9 @@ internal class DataControllerTest {
 
         assertAll(
             { assertEquals(u0Time, compounds[u0Name]?.halfLife) },
-            { assertEquals(u1Time, compounds[u1Name]?.halfLife) }
+            { assertEquals(u0TCmax, compounds[u0Name]?.tCmax) },
+            { assertEquals(u1Time, compounds[u1Name]?.halfLife) },
+            { assertEquals(Duration.ZERO, compounds[u1Name]?.tCmax) }
         )
     }
 
@@ -476,6 +483,12 @@ internal class DataControllerTest {
         ).invokeSuspend {
             val u0Data = ProxyMap<CompoundInfo>("halfLife" to u0Time)
            updateCompounds(mapOf(u0Name to u0Data))
+        }
+        CheckArg.throws<IllegalArgumentException, Unit>(Unit,
+            "negative tCmax (-1d)"
+        ).invokeSuspend {
+            val u0Data = ProxyMap<CompoundInfo>("tCmax" to u0Time)
+            updateCompounds(mapOf(u0Name to u0Data))
         }
     }
 

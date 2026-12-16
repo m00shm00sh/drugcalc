@@ -22,6 +22,7 @@ val codegenMigrations = listOf(
     "V001__Create_tables.sql",
     "V002__Add_note_to_blends.sql",
     "V005__Create_users_table.sql",
+    "V007__Add_compound_tcmax.sql",
 )
 
 jooq {
