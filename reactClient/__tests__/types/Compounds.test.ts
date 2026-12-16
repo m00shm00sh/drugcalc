@@ -64,6 +64,17 @@ describe('CompoundInfo', () => {
             }
         )
     )
+    it('should accept valid object with optional tCmax',
+        expectParseOk(CompoundInfoSchema,
+            <CompoundInfo>{
+                halfLife: 'PT25H',
+                tCmax: 'PT2H',
+            }
+        )
+    )
+    it('should reject negative tCmax',
+        expectParseFail(CompoundInfoSchema, { halfLife: 'PT1H', tCmax: '-PT1H' })
+    )
     it('should reject invalid halflife',
         expectParseFail(CompoundInfoSchema, { halfLife: '1d1h' } )
     )
@@ -96,6 +107,8 @@ describe('CompoundRow', () => {
         ok({ compound: 'a', halfLife: '1h', pctActive: 100 })
         ok({ compound: 'a', variant: '', halfLife: '1h', pctActive: 100 })
         ok({ compound: 'a', halfLife: '1h', pctActive: 50 })
+        ok({ compound: 'a', halfLife: '1h', pctActive: 100, tCmax: '' })
+        ok({ compound: 'a', halfLife: '1h', pctActive: 100, tCmax: '2h' })
     })
     it('should reject empty compound',
         expectParseFail(CompoundEditorRowSchema,
@@ -177,13 +190,13 @@ describe('reshaper', () => {
 describe('converter', () => {
     const map: CompoundsMap = {
         'a': { halfLife: 'PT25H1M' },
-        // all optional (variant, pctactive, note)
-        'b=c': { halfLife: 'PT1H1S', pctActive: 0.5, note: 'a' }
+        // all optional (variant, pctactive, note, tCmax)
+        'b=c': { halfLife: 'PT1H1S', pctActive: 0.5, note: 'a', tCmax: 'PT2H' }
     }
     const rows: CompoundEditorRow[] = [
         { compound: 'a', halfLife: '1d1h1m', pctActive: 100 },
-        // all optional (variant, pctactive, note)
-        { compound: 'b', variant: 'c', halfLife: '1h1s', pctActive: 50, note: 'a' }
+        // all optional (variant, pctactive, note, tCmax)
+        { compound: 'b', variant: 'c', halfLife: '1h1s', pctActive: 50, note: 'a', tCmax: '2h' }
     ]
     it('for mapToRows', () => {
         expect(compoundMapToEditorFields(map)).toEqual(rows)
@@ -227,14 +240,16 @@ describe('rowLoader', () => {
         const e: CompoundInfo = {
             halfLife: 'PT1M',
             pctActive: 0.5,
-            note: 'a'
+            note: 'a',
+            tCmax: 'PT2H'
         }
         const o: CompoundEditorRow = {
             compound: 'b',
             variant: 'c',
             halfLife: '1m',
             pctActive: 50,
-            note: 'a'
+            note: 'a',
+            tCmax: '2h'
         }
         // the caching fetcher is unexported so use different param for each test
         mockNextFetch(e)

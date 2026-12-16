@@ -25,6 +25,7 @@ export const CompoundInfoSchema = z.object({
     halfLife: zodIsoDurationStringSchema,
     pctActive: z.number().gt(0).lte(1).optional(),
     note: z.string().optional(),
+    tCmax: zodIsoDurationStringSchema.optional(),
 })
 
 export type CompoundInfo = z.infer<typeof CompoundInfoSchema>
@@ -88,6 +89,7 @@ export const CompoundEditorRowSchema = CompoundNameEntrySchema.extend({
         .lte(100, 'invalid percent')
         .or(z.nan()),
     note: z.string().optional(),
+    tCmax: z.union([zodDisplayDurationStringSchema, z.literal('')]).optional(),
 }).extend(SelectableSchema.shape)
 
 export type CompoundEditorRow = z.infer<typeof CompoundEditorRowSchema>
@@ -137,6 +139,7 @@ export const compoundEditorFieldsToMap = (fields: CompoundEditorRow[]): Compound
             if (r.pctActive && !Number.isNaN(r.pctActive) && r.pctActive < 100)
                 v.pctActive = r.pctActive / 100
             setIf(v, 'note', r.note)
+            if (r.tCmax) v.tCmax = displayToIso8601(r.tCmax)
             return v
         },
     )
@@ -155,6 +158,10 @@ export const compoundMapToEditorFields = (map: CompoundsMap): CompoundEditorRow[
             o.halfLife = iso8601ToDisplay(v.halfLife)
             o.pctActive = (v.pctActive ?? 1) * 100
             setIf(o, 'note', v.note)
+            if (v.tCmax) {
+                const display = iso8601ToDisplay(v.tCmax)
+                if (display) o.tCmax = display
+            }
             return o as CompoundEditorRow
         },
     )
@@ -169,6 +176,7 @@ export const loadCompoundDetailsFromRemote = async (
         const o: CompoundEditorRow = { ...row, ...i }
         o.halfLife = iso8601ToDisplay(o.halfLife)
         o.pctActive = (o.pctActive ?? 1) * 100
+        if (o.tCmax) o.tCmax = iso8601ToDisplay(o.tCmax)
         return o
     })
 
