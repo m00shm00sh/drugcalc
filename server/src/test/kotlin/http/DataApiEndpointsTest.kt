@@ -142,7 +142,7 @@ internal class DataApiEndpointsTest {
                 CompoundInfo(1.toDuration(DurationUnit.DAYS)),
             // new compound, empty variant
             CompoundName("goodbye") to
-                CompoundInfo(2.toDuration(DurationUnit.DAYS)),
+                CompoundInfo(2.toDuration(DurationUnit.DAYS), tCmax = 6.toDuration(DurationUnit.HOURS)),
             // new variant
             CompoundName(CompoundBase("testosterone"), "ligma") to
                 CompoundInfo(_2d),
@@ -164,6 +164,11 @@ internal class DataApiEndpointsTest {
         ) {
             assertEquals(_99d, halfLife)
         }
+        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/goodbye/-",
+            message = "{}: inserted tCmax value"
+        ) {
+            assertEquals(6.toDuration(DurationUnit.HOURS), tCmax)
+        }
         testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/testosterone/ligma",
             message = "{}: inserted new variant value"
         ) {
@@ -176,7 +181,8 @@ internal class DataApiEndpointsTest {
         testExpectedFailures<CompoundsMap>(Method.PostJson,"/api/data/compounds",
             emptyMap(), listOf(
                 "{\"a\":[]}",
-                "{\"a\":{\"halfLife\":\"-1d\"}}"
+                "{\"a\":{\"halfLife\":\"-1d\"}}",
+                "{\"a\":{\"halfLife\":\"1d\",\"tCmax\":\"-1h\"}}"
         ))
 
     /*
@@ -186,16 +192,18 @@ internal class DataApiEndpointsTest {
     @Test
     fun testPatchCompounds() = withServer(DC_RO(RoFlag.FORBID_CLEAR), users, jwtConfig) {
         val newTime = 99.toDuration(DurationUnit.DAYS)
+        val newTCmax = 4.toDuration(DurationUnit.HOURS)
         initializeJwts()
         testEndpoint<CompoundsUpdateMap, Unit>(Method.PatchJson, "/api/data/compounds",
             { bearerAuth(adminJwt) },
             mapOf(
                 CompoundName("anavar") to
-                    ProxyMap<CompoundInfo>("halfLife" to newTime)
+                    ProxyMap<CompoundInfo>("halfLife" to newTime, "tCmax" to newTCmax)
             )
         )
         testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/anavar/-") {
             assertEquals(newTime, halfLife)
+            assertEquals(newTCmax, tCmax)
         }
     }
 
@@ -204,7 +212,8 @@ internal class DataApiEndpointsTest {
         testExpectedFailures<Map<String, ProxyMap<CompoundInfo>>>(Method.PatchJson, "/api/data/compounds",
             emptyMap(), listOf(
                 "{\"anavar\":{\"halLife\":\"-1d\"}}",
-                "{\"a\":{\"halfLife\":\"-1d\"}}"
+                "{\"a\":{\"halfLife\":\"-1d\"}}",
+                "{\"a\":{\"tCmax\":\"-1h\"}}"
         ))
 
     /*

@@ -19,6 +19,7 @@ internal fun compoundsToJson(compounds: Map<CompoundName, CompoundInfo>): String
             put("half_life_secs", info.halfLife.toWholeSeconds())
             put("pct_active", info.pctActive)
             put("note", info.note)
+            put("t_cmax_secs", info.tCmax.toWholeSeconds())
         }
     }.toString()
 
@@ -58,6 +59,7 @@ internal fun compoundUpdatesToJson(updates: Map<CompoundName, ProxyMap<CompoundI
                     "halfLife" -> put("half_life_secs", (value as Duration).toWholeSeconds())
                     "pctActive" -> put("pct_active", value as Double)
                     "note" -> put("note", value as String)
+                    "tCmax" -> put("t_cmax_secs", (value as Duration).toWholeSeconds())
                     else -> error("unknown compound field $key")
                 }
             }

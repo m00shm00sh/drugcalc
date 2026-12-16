@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 internal class LoaderTest {
     @TempDir
@@ -26,7 +27,7 @@ internal class LoaderTest {
             """
             {
               "foo": {"halfLife": "1d"},
-              "bar=baz": {"halfLife": "2d", "pctActive": 0.5, "note": "n"}
+              "bar=baz": {"halfLife": "2d", "pctActive": 0.5, "note": "n", "tCmax": "4h"}
             }
             """
         )
@@ -36,7 +37,7 @@ internal class LoaderTest {
 
         assertEquals(setOf(CompoundName("foo"), barBaz), loaded.keys)
         assertEquals(CompoundInfo(1.days), loaded[CompoundName("foo")])
-        assertEquals(CompoundInfo(2.days, 0.5, "n"), loaded[barBaz])
+        assertEquals(CompoundInfo(2.days, 0.5, "n", 4.hours), loaded[barBaz])
     }
 
     @Test
@@ -64,7 +65,7 @@ internal class LoaderTest {
             """
             {
               "foo": {"halfLife": "1d"},
-              "bar": {"pctActive": 0.5}
+              "bar": {"pctActive": 0.5, "tCmax": "4h"}
             }
             """
         )
@@ -77,6 +78,7 @@ internal class LoaderTest {
         assertFalse("pctActive" in foo)
         assertFalse("note" in foo)
         assertEquals(0.5, bar["pctActive"])
+        assertEquals(4.hours, bar["tCmax"])
         assertFalse("halfLife" in bar)
     }
 

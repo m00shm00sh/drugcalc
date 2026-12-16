@@ -106,23 +106,42 @@ class Decoder(
 
         // pass 2: decode compounds
         val decodedCycles = buildList {
-            for ((cName, dose, start, duration, fName, doseRamp) in expandedCycles) {
+            for (expandedCycle in expandedCycles) {
+                val cName = expandedCycle.compoundName
                 // if this throws, some expansion transformation let an unvalidated compound name slip by
                 val cInfo = checkNotNull(names.compounds[cName]) {
                     "unresolved compound $cName"
                 }
-                if (doseRamp == null) {
-                    val fVals = resolveFrequency(fName)
-                    val (tcStart, tcDuration, tcFreqVals) = transcodeTimes(start, duration, fVals)
+                if (expandedCycle.doseRamp == null) {
+                    val fVals = resolveFrequency(expandedCycle.freqName)
+                    val transcoded = transcodeTimes(
+                        expandedCycle.start,
+                        expandedCycle.duration,
+                        fVals
+                    )
                     add(
                         DecodedCycle(
-                            cName.compound.value,
-                            dose * cInfo.pctActive, cInfo.halfLife / tickDuration,
-                            tcStart, tcDuration, tcFreqVals
+                            compound = cName.compound.value,
+                            dose = expandedCycle.dose * cInfo.pctActive,
+                            halfLife = cInfo.halfLife / tickDuration,
+                            start = transcoded.start,
+                            duration = transcoded.duration,
+                            freqs = transcoded.freqs,
+                            tCmax = cInfo.tCmax / tickDuration
                         )
                     )
                 } else {
-                    addAll(decodeRampedCycle(cName, dose, start, duration, fName, doseRamp, cInfo))
+                    addAll(
+                        decodeRampedCycle(
+                            cName,
+                            expandedCycle.dose,
+                            expandedCycle.start,
+                            expandedCycle.duration,
+                            expandedCycle.freqName,
+                            expandedCycle.doseRamp,
+                            cInfo
+                        )
+                    )
                 }
             }
         }
@@ -133,22 +152,32 @@ class Decoder(
 
         // pass 3: decode transformers
         val decodedTransformerCycles = buildList {
-            for ((prefix, cName, transformer, _, start, duration, fName) in transformerCycles) {
+            for (transformerCycle in transformerCycles) {
                 // the strings were untouched in the compounds & blends pass so clean now
-                val cName = cName.clean()
-                val transformer = transformer.clean()
+                val cName = transformerCycle.compoundOrBlend.clean()
+                val transformer = transformerCycle.variantOrTransformer.clean()
 
-                check(prefix == CycleDescription.PREFIX_TRANSFORMER) {
+                check(transformerCycle.prefix == CycleDescription.PREFIX_TRANSFORMER) {
                     "unexpected non-transformer entry"
                 }
-                val fName = fName.clean()
+                val fName = transformerCycle.freqName.clean()
                 val fVals = names.frequencies[fName]
                     ?: transformerFreqs[fName]
                     ?: throw IllegalArgumentException("unresolved frequency $fName")
-                val (tcStart, tcDuration, tcFreqVals) = transcodeTimes(start, duration, fVals)
+                val transcoded = transcodeTimes(
+                    transformerCycle.start,
+                    transformerCycle.duration,
+                    fVals
+                )
                 add(
                     DecodedCycle(
-                        cName, dose = null, halfLife = null, tcStart, tcDuration, tcFreqVals, transformer
+                        compound = cName,
+                        dose = null,
+                        halfLife = null,
+                        start = transcoded.start,
+                        duration = transcoded.duration,
+                        freqs = transcoded.freqs,
+                        transformer = transformer
                     )
                 )
             }
@@ -232,21 +261,30 @@ class Decoder(
         }
 
         val halfLife = cInfo.halfLife / tickDuration
-        return groups.map { (k, times) ->
-            val groupDose = scaledBase + k * scaledAdd
-            val groupStart = tcStart + times.first()
-            if (times.size == 1) {
+        val tCmax = cInfo.tCmax / tickDuration
+        return groups.map { group ->
+            val groupDose = scaledBase + group.k * scaledAdd
+            val groupStart = tcStart + group.times.first()
+            if (group.times.size == 1) {
                 // A single dose still needs a positive duration and frequency; [2] prevents a redose.
                 DecodedCycle(
-                    compoundName.compound.value, groupDose, halfLife,
-                    groupStart, 1, listOf(2)
+                    compound = compoundName.compound.value,
+                    dose = groupDose,
+                    halfLife = halfLife,
+                    start = groupStart,
+                    duration = 1,
+                    freqs = listOf(2),
+                    tCmax = tCmax
                 )
             } else {
                 DecodedCycle(
-                    compoundName.compound.value, groupDose, halfLife,
-                    groupStart,
-                    times.last() - times.first(),
-                    times.zipWithNext { a, b -> b - a }
+                    compound = compoundName.compound.value,
+                    dose = groupDose,
+                    halfLife = halfLife,
+                    start = groupStart,
+                    duration = group.times.last() - group.times.first(),
+                    freqs = group.times.zipWithNext { a, b -> b - a },
+                    tCmax = tCmax
                 )
             }
         }

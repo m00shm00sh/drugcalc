@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 internal class DataHelpersTest {
     @Test
@@ -158,9 +159,10 @@ internal class DataHelpersTest {
             "halfLife" to "1.5d",
             "pctActive" to "0.5",
             "note" to "n",
+            "tCmax" to "4h",
         ).toCompoundUpdater().createObject()
 
-        assertEquals(CompoundInfo(1.5.days, 0.5, "n"), info)
+        assertEquals(CompoundInfo(1.5.days, 0.5, "n", 4.hours), info)
     }
 
     @Test

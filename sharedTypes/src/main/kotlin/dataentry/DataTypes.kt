@@ -138,16 +138,19 @@ value class CompoundBase(val value: String) : Comparable<CompoundBase> {
  * @property halfLife half-life; positive
  * @property pctActive percent active dose; value in (0.0, 1.0]
  * @property note miscellaneous note
+ * @property tCmax time to peak concentration; nonnegative, zero means immediate peak
  */
 @Serializable
 data class CompoundInfo(
     val halfLife: @Contextual Duration,
     val pctActive: Double = 1.0,
     val note: String = "",
+    @Contextual val tCmax: Duration = Duration.ZERO,
 ) {
     init {
         validateHalflife(halfLife)
         validatePctactive(pctActive)
+        validateTcmax(tCmax)
     }
 
     companion object {
@@ -163,11 +166,18 @@ data class CompoundInfo(
                 "pctActive not in (0.0, 1.0] (got $p)"
             }
         }
+        @JvmStatic
+        internal fun validateTcmax(d: Duration) {
+            require(!d.isNegative()) {
+                "negative tCmax ($d)"
+            }
+        }
 
         init {
             registerValidator(
                 CompoundInfo::halfLife to ::validateHalflife,
-                CompoundInfo::pctActive to ::validatePctactive
+                CompoundInfo::pctActive to ::validatePctactive,
+                CompoundInfo::tCmax to ::validateTcmax
             )
         }
     }

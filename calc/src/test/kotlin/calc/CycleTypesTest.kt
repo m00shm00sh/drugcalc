@@ -67,6 +67,13 @@ internal class CycleTypesTest {
             "nonpositive dose or halfLife without transformer").invoke {
             dcCompound.withFields("dose" to 0.0)
         }
+        assertDoesNotThrow("nonnegative tCmax") {
+            dcCompound.withFields("tCmax" to 1.5)
+        }
+        CheckArg.throws<IllegalArgumentException, _>(Unit,
+            "negative tCmax").invoke {
+            dcCompound.withFields("tCmax" to -1.0)
+        }
     }
 
     companion object {

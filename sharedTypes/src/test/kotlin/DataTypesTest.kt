@@ -166,6 +166,16 @@ internal class DataTypesTest {
         assertDoesNotThrow {
             CompoundInfo(1.toDuration(DurationUnit.DAYS), pctActive = 1.0)
         }
+        CheckArg.throws<IllegalArgumentException, _>(Unit,
+            "negative tCmax").invoke {
+            CompoundInfo(1.toDuration(DurationUnit.DAYS), tCmax = (-1).toDuration(DurationUnit.HOURS))
+        }
+        assertDoesNotThrow {
+            CompoundInfo(1.toDuration(DurationUnit.DAYS), tCmax = 2.toDuration(DurationUnit.HOURS))
+        }
+        assertDoesNotThrow {
+            CompoundInfo(1.toDuration(DurationUnit.DAYS), tCmax = Duration.ZERO)
+        }
     }
 
     @Test
