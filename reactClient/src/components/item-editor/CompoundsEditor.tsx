@@ -109,6 +109,12 @@ export const CompoundsEditor = ({ isLoggedIn, loginToken }: EditorProps) => {
                                     label="halflife (duration)"
                                 />
                                 <FormInput
+                                    name={`compounds.${index}.tCmax`}
+                                    type="text"
+                                    placeholder="time to peak (duration)"
+                                    label="t_cmax (duration)"
+                                />
+                                <FormInput
                                     name={`compounds.${index}.pctActive`}
                                     type="number"
                                     placeholder="% active"
