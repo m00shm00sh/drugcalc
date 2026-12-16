@@ -254,6 +254,43 @@ internal class DecoderTest {
     }
 
     @Test
+    fun `testDecoder carries tCmax into constant and ramped cycles`() {
+        val tCmax = C.HALF_DAY
+        val data = C.DATA.copy(
+            compounds = C.DATA.compounds + (
+                CompoundName(CompoundBase("foo"), "bar") to
+                    CompoundInfo(C.ONE_DAY * 2, C.C1_PCT_ACTIVE, tCmax = tCmax)
+            )
+        )
+        val expectedTicks = durationToTicksF(tCmax, C.CONFIG.tickDuration)
+        val constant = doDecode(
+            listOf(
+                CycleDescription(
+                    compoundOrBlend = "foo", variantOrTransformer = "bar", dose = 10.0,
+                    start = C.ZERO_DUR, duration = C.ONE_DAY,
+                    freqName = FrequencyName("f1"),
+                )
+            ),
+            C.CONFIG, data
+        )
+        assertEquals(expectedTicks, constant.compounds.single().tCmax)
+
+        val ramped = doDecode(
+            listOf(
+                CycleDescription(
+                    compoundOrBlend = "foo", variantOrTransformer = "bar", dose = 10.0,
+                    start = C.ZERO_DUR, duration = C.ONE_DAY * 2,
+                    freqName = FrequencyName("f1"),
+                    doseRamp = RampedDose(5.0, FrequencyName("f2"))
+                )
+            ),
+            C.CONFIG, data
+        )
+        assertTrue(ramped.compounds.isNotEmpty())
+        assertTrue(ramped.compounds.all { it.tCmax == expectedTicks })
+    }
+
+    @Test
     fun `testDecoder doseRamp down drops nonpositive doses`() {
         val tick = C.CONFIG.tickDuration
         val result = doDecode(

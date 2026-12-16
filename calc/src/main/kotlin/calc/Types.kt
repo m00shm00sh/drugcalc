@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
  * @property duration duration
  * @property freqs frequency values
  * @property transformer transformer name; null for regular compounds
+ * @property tCmax time to peak concentration, in time ticks; nonnegative
  *
  * @see CycleCalculation
  */
@@ -28,7 +29,8 @@ data class DecodedCycle(
     val start: Int,
     val duration: Int,
     val freqs: List<Int>,
-    val transformer: String? = null
+    val transformer: String? = null,
+    val tCmax: Double = 0.0
 ) {
     init {
         require(compound.isNotEmpty()) {
@@ -49,6 +51,9 @@ data class DecodedCycle(
             "empty freqs"
         }
         freqs.checkValues({ it > 0 }, { i, _ -> "freqs[$i]: nonpositive duration" })
+        require(tCmax >= 0.0) {
+            "negative tCmax"
+        }
     }
 }
 
