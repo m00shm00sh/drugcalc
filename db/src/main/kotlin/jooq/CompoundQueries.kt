@@ -9,7 +9,7 @@ internal suspend fun AsyncJooq.getCompounds(names: Collection<CompoundName>): Ma
         select(
             COMPOUNDS.NAME, COMPOUNDS.VARIANT,
             COMPOUNDS.HALF_LIFE_SECS, COMPOUNDS.PCT_ACTIVE,
-            COMPOUNDS.NOTE
+            COMPOUNDS.NOTE, COMPOUNDS.T_CMAX_SECS
         )
             .from(COMPOUNDS)
             .where(
@@ -19,14 +19,17 @@ internal suspend fun AsyncJooq.getCompounds(names: Collection<CompoundName>): Ma
     }.run {
         buildMap {
             suspendedBlockingFetch {
-                forEachLazy { (name, variant, halfLifeSecs, pctActive, note) ->
+                forEachLazy { (name, variant, halfLifeSecs, pctActive, note, tCmaxSecs) ->
                     requireNotNull(name) { "null compound" }
                     requireNotNull(variant) { "null variant" }
                     requireNotNull(halfLifeSecs) { "null halfLife" }
                     requireNotNull(pctActive) { "null pctActive" }
                     requireNotNull(note) { "null note" }
+                    requireNotNull(tCmaxSecs) { "null tCmax" }
                     val cName = CompoundName(CompoundBase(name), variant)
-                    val cInfo = CompoundInfo(halfLifeSecs.toDuration(), pctActive, note)
+                    val cInfo = CompoundInfo(
+                        halfLifeSecs.toDuration(), pctActive, note, tCmaxSecs.toDuration()
+                    )
                     put(cName, cInfo)
                 }
             }
