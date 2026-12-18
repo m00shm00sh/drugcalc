@@ -26,6 +26,7 @@ internal fun withServer(
     // for overriding limits (e.g. tight limits in tests)
     limits: AppConfig.Http.Limits = defaultTestLimits(),
     metrics: AppConfig.Metrics = AppConfig.Metrics(),
+    loginThrottle: AppConfig.LoginThrottle = AppConfig.LoginThrottle(),
     meterRegistry: PrometheusMeterRegistry? = null,
     block: suspend HttpClient.() -> Unit
 ) = testApplication {
@@ -35,6 +36,7 @@ internal fun withServer(
         http = AppConfig.Http(limits = limits),
         jwt = jwtConfig,
         metrics = metrics,
+        loginThrottle = loginThrottle,
     )
     application {
         configureModule(config) {
@@ -63,6 +65,7 @@ internal fun defaultJwtConfig() = AppConfig.Jwt(audience = "-dctest-", issuer = 
 internal fun defaultTestLimits() = AppConfig.Http.Limits(
     globalRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
     clientRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
+    loginRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
 )
 
 private val UNUSED_DB_CONFIG = DBConfig("", "")
