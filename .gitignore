@@ -34,3 +34,6 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### cmdClient local state ###
+dc-client.json
