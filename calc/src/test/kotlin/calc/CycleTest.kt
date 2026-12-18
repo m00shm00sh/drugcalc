@@ -3,6 +3,7 @@ package com.moshy.drugcalc.calc.calc
 import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.drugcalc.types.dataentry.CompoundBase
 import com.moshy.drugcalc.commontest.*
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
@@ -23,15 +24,17 @@ internal class CycleTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("testArgsForEvaluateDecodedCycle")
     fun testEvaluateDecodedCycle(name: String, a: CheckArg<DecodedCycleResult, CycleCalculation>) =
-        a.invoke { evaluateDecodedCycle(this, config) }
+        runTest { a.invokeSuspend { evaluateDecodedCycle(this, config) } }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("testArgsForEvaluateAndReduceCompoundCycles")
     fun testEvaluateAndReduceCompoundCycles(name: String, a: CheckArg<CycleResult, EvaluateAndReduceCompoundCyclesP>) =
-        a.invoke { evaluateAndReduceCompoundCycles(cycle, config).mapKeys { (k, _) -> k.value } }
+        runTest {
+            a.invokeSuspend { evaluateAndReduceCompoundCycles(cycle, config).mapKeys { (k, _) -> k.value } }
+        }
 
     @Test
-    fun `compoundCycle with tCmax rises linearly then decays from the peak`() {
+    fun `compoundCycle with tCmax rises linearly then decays from the peak`() = runTest {
         val cfg = Config(ONE_DAY, 0.01, false)
         val data = evaluateAndReduceCompoundCycles(
             listOf(DecodedCycle("foo", 100.0, 2.0, 0, 10, listOf(100), tCmax = 2.0)),
@@ -48,7 +51,7 @@ internal class CycleTest {
     }
 
     @Test
-    fun `compoundCycle with fractional tCmax samples the continuous curve`() {
+    fun `compoundCycle with fractional tCmax samples the continuous curve`() = runTest {
         val cfg = Config(ONE_DAY, 0.01, false)
         val data = evaluateAndReduceCompoundCycles(
             listOf(DecodedCycle("foo", 100.0, 2.0, 0, 10, listOf(100), tCmax = 1.5)),
@@ -63,9 +66,9 @@ internal class CycleTest {
     }
 
     @Test
-    fun `compoundCycle with tCmax extends the decay tail`() {
+    fun `compoundCycle with tCmax extends the decay tail`() = runTest {
         val cfg = Config(ONE_DAY, 10.0, false)
-        fun cycleVals(tCmax: Double) =
+        suspend fun cycleVals(tCmax: Double) =
             evaluateAndReduceCompoundCycles(
                 listOf(DecodedCycle("foo", 100.0, 1.0, 0, 1, listOf(100), tCmax = tCmax)),
                 cfg
@@ -81,7 +84,7 @@ internal class CycleTest {
     }
 
     @Test
-    fun `compoundCycle with tCmax and dose at cutoff is empty`() {
+    fun `compoundCycle with tCmax and dose at cutoff is empty`() = runTest {
         val cfg = Config(ONE_DAY, 0.01, false)
         val data = evaluateAndReduceCompoundCycles(
             listOf(DecodedCycle("foo", cfg.cutoffMilligrams, 2.0, 0, 10, listOf(10), tCmax = 2.0)),
@@ -91,7 +94,7 @@ internal class CycleTest {
     }
 
     @Test
-    fun `compoundCycle with tCmax overlaps redoses by superposition`() {
+    fun `compoundCycle with tCmax overlaps redoses by superposition`() = runTest {
         val cfg = Config(ONE_DAY, 0.01, false)
         val data = evaluateAndReduceCompoundCycles(
             listOf(DecodedCycle("foo", 100.0, 2.0, 0, 2, listOf(2), tCmax = 2.0)),

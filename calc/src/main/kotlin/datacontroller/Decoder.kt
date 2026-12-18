@@ -4,6 +4,7 @@ import com.moshy.containers.circularIterator
 import com.moshy.drugcalc.calc.calc.*
 import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.drugcalc.types.dataentry.*
+import kotlinx.coroutines.*
 import kotlin.collections.iterator
 import kotlin.math.*
 import kotlin.time.Duration
@@ -35,7 +36,8 @@ class Decoder(
      * @throws IllegalArgumentException if a copy-previous group has no preceding entry
      * @throw IllegalStateException on name resulution because invalid [names] was supplied
      */
-    fun decode(cycle: List<CycleDescription>): Map<Int, CycleCalculation> {
+    suspend fun decode(cycle: List<CycleDescription>): Map<Int, CycleCalculation> {
+        currentCoroutineContext().ensureActive()
         val resolvedGroups = resolveGroups(
             cycle.map { UnresolvedGroup(it.prefix, it.group) }
         )
@@ -46,7 +48,8 @@ class Decoder(
             }
     }
 
-    private fun decodeGroup(cycle: List<CycleDescription>): CycleCalculation {
+    private suspend fun decodeGroup(cycle: List<CycleDescription>): CycleCalculation {
+        currentCoroutineContext().ensureActive()
         val transformerCycles: MutableList<CycleDescription> = mutableListOf()
 
         // pass 1: expand blends and resolve names
@@ -104,6 +107,7 @@ class Decoder(
             }
         }
 
+        currentCoroutineContext().ensureActive()
         // pass 2: decode compounds
         val decodedCycles = buildList {
             for (expandedCycle in expandedCycles) {
@@ -150,6 +154,7 @@ class Decoder(
             "cycle doesn't have any compounds"
         }
 
+        currentCoroutineContext().ensureActive()
         // pass 3: decode transformers
         val decodedTransformerCycles = buildList {
             for (transformerCycle in transformerCycles) {
@@ -198,7 +203,7 @@ class Decoder(
      * administrations having the same dose becomes one [DecodedCycle] whose frequency values are
      * the exact deltas between those administration times.
      */
-    private fun decodeRampedCycle(
+    private suspend fun decodeRampedCycle(
         compoundName: CompoundName,
         baseDose: Double,
         start: Duration,
@@ -207,6 +212,7 @@ class Decoder(
         doseRamp: RampedDose,
         cInfo: CompoundInfo,
     ): List<DecodedCycle> {
+        currentCoroutineContext().ensureActive()
         val tcStart = start.transcode("start")
         val tcDuration = duration.transcode("duration")
         val freqTicks = resolveFrequency(freqName).mapIndexed { i, v ->
@@ -262,7 +268,7 @@ class Decoder(
 
         val halfLife = cInfo.halfLife / tickDuration
         val tCmax = cInfo.tCmax / tickDuration
-        return groups.map { group ->
+        val decoded = groups.map { group ->
             val groupDose = scaledBase + group.k * scaledAdd
             val groupStart = tcStart + group.times.first()
             if (group.times.size == 1) {
@@ -288,6 +294,8 @@ class Decoder(
                 )
             }
         }
+        currentCoroutineContext().ensureActive()
+        return decoded
     }
 
     private data class TranscodedDurations(
@@ -330,7 +338,8 @@ internal data class UnresolvedGroup(val prefix: String?, val group: Int)
  * has not already been claimed by a preceding entry.
  * @return resolved nonnegative group ids, positionally aligned with [cycle]
  */
-internal fun resolveGroups(cycle: List<UnresolvedGroup>): List<Int> {
+internal suspend fun resolveGroups(cycle: List<UnresolvedGroup>): List<Int> {
+    currentCoroutineContext().ensureActive()
     val claimedGroups = mutableSetOf<Int>()
     var nextNewGroup = 1
     var lastGroup: Int? = null

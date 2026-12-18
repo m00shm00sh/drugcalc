@@ -71,7 +71,7 @@ data class CycleCalculation(
 }
 
 internal typealias TransformerFn =
-            (Map<CompoundBase, List<Double>>,
+            suspend (Map<CompoundBase, List<Double>>,
              String,
              Int,
              Int,

@@ -1,6 +1,7 @@
 package com.moshy.drugcalc.calc.calc
 
 import com.moshy.drugcalc.common.assert
+import kotlinx.coroutines.*
 
 /*
  * Reducers for multiple compounds. Used for CycleKt.evaluateDecodedCycle
@@ -29,7 +30,8 @@ internal fun <T> List<T>.toOffsetList(offset: Int): OffsetList<T> = OffsetList(o
  * @param sizeHint size hint
  * @return appropriately reduced [values]
  */
-internal fun reducer(values: List<OffsetList<Double>>, sizeHint: Int = 0): List<Double> {
+internal suspend fun reducer(values: List<OffsetList<Double>>, sizeHint: Int = 0): List<Double> {
+    currentCoroutineContext().ensureActive()
     assert(
         { sizeHint == 0 || sizeHint == values.maxOf { it.offset + it.data.size } },
         { "sizeHint has unexpected size" }

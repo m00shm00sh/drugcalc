@@ -8,32 +8,41 @@ import com.moshy.drugcalc.types.calccommand.Config as CalcConfig
 import com.moshy.drugcalc.types.calccommand.CycleResult
 import com.moshy.drugcalc.types.calccommand.XYList
 import io.micrometer.core.instrument.MeterRegistry
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Executor for evaluating cycle inside thread pool. */
 class Evaluator(
     policy: Config,
-    private val dispatcher: CoroutineContext = BoundThreadpoolDispatcher(policy.nThreads) + SupervisorJob(),
+    private val dispatcher: CoroutineContext = BoundThreadpoolDispatcher(policy.nThreads),
     private val meterRegistry: MeterRegistry? = null,
 ) {
+    val timeout: Duration = policy.timeout
+
     // TODO: consider cache based on hash of pair(cycle, config)
     // TODO: cacheable decoding
     suspend fun evaluateCycle(cycles: Map<Int, CycleCalculation>, config: CalcConfig)
     : CycleResult<XYList.OfRaw> =
         meterRegistry.recordDuration("drugcalc.calc.evaluate") {
-            withContext(dispatcher) {
-                cycles.entries
-                    .map { (group, calculation) -> group to evaluateDecodedCycle(calculation, config) }
-                    .flatMap { (group, evaluated) ->
-                        evaluated.entries.map { (compound, values) ->
-                            groupAwareCompoundName(group, compound) to values
+            val result = withTimeoutOrNull(timeout) {
+                withContext(dispatcher) {
+                    cycles.entries
+                        .map { (group, calculation) ->
+                            currentCoroutineContext().ensureActive()
+                            group to evaluateDecodedCycle(calculation, config)
                         }
-                    }
-                    .toMap()
-                .let { CycleResult(it) }
-            }.also {
+                        .flatMap { (group, evaluated) ->
+                            evaluated.entries.map { (compound, values) ->
+                                groupAwareCompoundName(group, compound) to values
+                            }
+                        }
+                        .toMap()
+                        .let { CycleResult(it) }
+                }
+            } ?: throw CalculationTimeoutException(timeout)
+            result.also {
                 meterRegistry.addCounter("drugcalc.calc.cycles", cycles.size.toDouble())
             }
         }
@@ -48,5 +57,11 @@ class Evaluator(
     data class Config(
         val nThreads: Int = Runtime.getRuntime().availableProcessors(),
         val cacheEvictionPolicy: CacheEvictionPolicy = CacheEvictionPolicy(),
-    )
+        val timeout: Duration = 30.seconds,
+    ) {
+        init {
+            require(nThreads > 0) { "nThreads must be positive" }
+            require(timeout > Duration.ZERO) { "timeout must be positive" }
+        }
+    }
 }

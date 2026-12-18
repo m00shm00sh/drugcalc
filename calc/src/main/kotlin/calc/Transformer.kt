@@ -3,6 +3,7 @@ package com.moshy.drugcalc.calc.calc
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.containers.circularIterator
+import kotlinx.coroutines.*
 
 /** Returns a transformer that applies [blockTransform] to each block.
  *
@@ -17,6 +18,7 @@ private fun transformerFactory(
     blockTransform: (Map<CompoundBase, List<Double>>) -> Double
 ): TransformerFn =
     { allVals, spec, start, duration, freq ->
+        currentCoroutineContext().ensureActive()
 
         val freqIter = freq.circularIterator()
 
