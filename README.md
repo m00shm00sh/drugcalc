@@ -89,6 +89,36 @@ DRUGCALC_DOMAIN=drugcalc.example.com ACME_EMAIL=admin@example.com caddy run --co
 
 For local development, omit `DRUGCALC_DOMAIN`; Caddy serves `https://localhost` using its locally-trusted CA.
 
+### Proxy header trust assumptions
+Ktor installs `XForwardedHeaders` with its default `useFirstProxy()` strategy, which trusts the first
+`X-Forwarded-For` value. Per-client rate limits (`http.limits.clientRateLimit`, `loginRateLimit`) and the
+metrics IP whitelist resolve the client address from `call.request.origin.remoteAddress`, which therefore
+depends on those forwarded headers.
+
+Safe deployment requirements:
+
+- Keep the Ktor backend bound to loopback (`127.0.0.1`, the default `http.bind` configuration) and only
+  reachable from Caddy. Do not expose the backend port directly.
+- Caddy must overwrite/sanitize `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` from
+  untrusted clients. Caddy's `reverse_proxy` does this by default; if another proxy is added in front of
+  Caddy, configure `trusted_proxies` (or the equivalent) to include only the real proxy addresses and
+  ensure every hop strips client-supplied forwarding headers.
+- If the Ktor server must be reachable without Caddy, do **not** trust `X-Forwarded-*` headers: clients
+  could spoof `X-Forwarded-For` to bypass per-client rate limiting or the metrics IP whitelist. In that
+  case configure Ktor to trust only known proxy addresses or disable `XForwardedHeaders`, and enforce
+  source-IP filtering at the network layer.
+
+### Security headers
+The included `Caddyfile` sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy`, HSTS, and a Content-Security-Policy by default. The baseline CSP allows inline
+scripts/styles and Google Fonts for the generated OpenAPI documentation, plus `blob:`/`data:`/worker
+sources for the React client's Plotly charts; tighten it if you disable the docs or host the client
+separately.
+
+The React client keeps its bearer token in `localStorage`, so any XSS would expose the token. Keep the CSP
+strict, avoid serving untrusted scripts on the same origin, and consider disabling public API docs in
+deployments that do not need them.
+
 ## Observability
 
 The server exposes Prometheus metrics through [Micrometer] at `GET /metrics`. Metrics are enabled by
