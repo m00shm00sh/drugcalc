@@ -578,6 +578,23 @@ internal class DataControllerTest {
     }
 
     @Test
+    fun `clearEntries invalidates name and variant search caches`() = runTestWithTempController(RO_NONE) {
+        assertTrue(getCompoundNames().isNotEmpty())
+        assertTrue(getBlendNames().isNotEmpty())
+        assertTrue(getFrequencyNames().isNotEmpty())
+        assertTrue(getVariantsForCompound(CompoundBase("testosterone")).isNotEmpty())
+
+        assertTrue(clearEntries())
+
+        assertTrue(getCompoundNames().isEmpty())
+        assertTrue(getBlendNames().isEmpty())
+        assertTrue(getFrequencyNames().isEmpty())
+        assertThrows<NoSuchElementException> {
+            getVariantsForCompound(CompoundBase("testosterone"))
+        }
+    }
+
+    @Test
     fun `clearEntries f-ro`() = runTestWithTempController(RO_ALL) {
         assertThrows<UnsupportedOperationException> {
             assertFalse(clearEntries())

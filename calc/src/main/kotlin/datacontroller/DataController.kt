@@ -537,30 +537,22 @@ class DataController(
     suspend fun clearEntries(): Boolean =
         meterRegistry.recordDuration("drugcalc.data.mutation", "operation", "clear") {
             mustWrite {
-                supervisorScope {
-                    val logger = logger("$LOG_NAME: clearEntries")
-                    if (!controllerConfig.allowDbClear) {
-                        logger.warn("attempted to clear all entries without flag allowDbClear set")
-                        throw UnsupportedOperationException("this instance is not permitted to clear all entries")
-                    }
-                    logger.debug("clear all entries")
-                    logger.debug("purging DB")
-                    val rv = buildList {
-                        async(CoroutineName("BlendsCompoundsDeleter")) {
-                            source.deleteAllBlends()
-                            source.deleteAllCompounds()
-                        }.let(::add)
-                        async(CoroutineName("FrequenciesDeleter")) {
-                            source.deleteAllFrequencies()
-                        }.let(::add)
-                    }.awaitAll().fold(false) { a, b -> a || b }
-                    logger.debug("purging caches")
-                    compoundsCache.invalidateAll()
-                    blendsCache.invalidateAll()
-                    frequenciesCache.invalidateAll()
-                    logger.debug("done")
-                    rv
+                val logger = logger("$LOG_NAME: clearEntries")
+                if (!controllerConfig.allowDbClear) {
+                    logger.warn("attempted to clear all entries without flag allowDbClear set")
+                    throw UnsupportedOperationException("this instance is not permitted to clear all entries")
                 }
+                logger.debug("clear all entries")
+                logger.debug("purging DB")
+                val rv = source.deleteBulk(
+                    compounds = DELETE_ALL_COMPOUNDS,
+                    blends = DELETE_ALL_BLENDS,
+                    frequencies = DELETE_ALL_FREQUENCIES,
+                )
+                logger.debug("purging caches")
+                purgeAllCaches()
+                logger.debug("done")
+                rv
             }
         }
 

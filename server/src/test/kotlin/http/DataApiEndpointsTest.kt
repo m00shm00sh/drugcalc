@@ -93,6 +93,19 @@ internal class DataApiEndpointsTest {
     @Test
     fun testClearData() = withServer(RO_NONE, users, jwtConfig) {
         initializeJwts()
+        // populate search caches before clearing
+        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds") {
+            assertFalse(isEmpty())
+        }
+        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/testosterone") {
+            assertFalse(isEmpty())
+        }
+        testEndpoint<Unit, List<BlendName>>(Method.GetJson, "/api/data/blends") {
+            assertFalse(isEmpty())
+        }
+        testEndpoint<Unit, List<FrequencyName>>(Method.GetJson, "/api/data/frequencies") {
+            assertFalse(isEmpty())
+        }
         testEndpoint<Unit, Unit>(Method.Delete, "/api/data",
             { bearerAuth(adminJwt) }
         )
@@ -101,6 +114,10 @@ internal class DataApiEndpointsTest {
         ) {
             assertTrue(isEmpty())
         }
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/testosterone",
+            responseCode = HttpStatusCode.NotFound,
+            message = "{}: compound variants should be gone after delete"
+        )
         testEndpoint<Unit, List<BlendName>>(Method.GetJson, "/api/data/blends",
             message = "{}: blends should be empty after delete"
         ) {
