@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 type InvokerArgs<R, T extends unknown[], U extends unknown[]> = {
-    func: (...args: readonly [...T]) => Promise<R>
+    func: (...args: readonly [...T, AbortSignal]) => Promise<R>
     args: readonly [...T]
     initial: R
     /* make auxDeps required so that a typescript error will encourage writing the unit test to cover
@@ -46,18 +46,18 @@ export function useAsyncResult<R>(invocation: _Invokable<R>): R {
     ]
     // biome-ignore lint/correctness/useExhaustiveDependencies: see three lines above
     useEffect(() => {
-        let cancelled = false
+        const controller = new AbortController()
         const fetchResult = async () => {
             try {
-                const result = await invocation.func(...invocation.args)
-                if (!cancelled) setResult(result)
+                const result = await invocation.func(...invocation.args, controller.signal)
+                if (!controller.signal.aborted) setResult(result)
             } catch {
                 // retain the previous value; callers rely on stale data on failure
             }
         }
         void fetchResult()
         return () => {
-            cancelled = true
+            controller.abort()
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [...deps])

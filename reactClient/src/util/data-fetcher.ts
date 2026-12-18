@@ -26,18 +26,27 @@ function merge<T>(remote: readonly T[], local: readonly T[], sortBy?: (a: T, b: 
 }
 
 export const cachedRemoteCompounds = cache(
-    async () => await fetchJson('/api/data/compounds', CompoundNamesListSchema, []),
+    async (signal?: AbortSignal) =>
+        await fetchJson('/api/data/compounds', CompoundNamesListSchema, [], { signal }),
     () => '',
     60000,
 )
-export const fetchCompounds = async (bcbv: ByCompoundByVariant): Promise<string[]> =>
-    merge(await cachedRemoteCompounds(), Object.keys(bcbv))
+export const fetchCompounds = async (
+    bcbv: ByCompoundByVariant,
+    signal?: AbortSignal,
+): Promise<string[]> =>
+    merge(await cachedRemoteCompounds(signal), Object.keys(bcbv))
 
 // exported for components/BlendsEditor/VariantsFetcherContext
 export const cachedRemoteVariants = cache(
-    async (cName: string) => {
+    async (cName: string, signal?: AbortSignal) => {
         requireTrue(!!cName, 'unexpected empty cName')
-        return await fetchJson(`/api/data/compounds/${uriEncode(cName)}`, VariantNamesListSchema, [])
+        return await fetchJson(
+            `/api/data/compounds/${uriEncode(cName)}`,
+            VariantNamesListSchema,
+            [],
+            { signal },
+        )
     },
     (s: string) => s,
     60000,
@@ -45,17 +54,26 @@ export const cachedRemoteVariants = cache(
 
 // we need to tell valid empty list and no such compound apart for CompoundsDeleter
 export const cachedRemoteVariantsOrNull = cache(
-    async (cName: string) => {
+    async (cName: string, signal?: AbortSignal) => {
         requireTrue(!!cName, 'unexpected empty cName')
-        return await fetchJson(`/api/data/compounds/${uriEncode(cName)}`, VariantNamesListSchema)
+        return await fetchJson(
+            `/api/data/compounds/${uriEncode(cName)}`,
+            VariantNamesListSchema,
+            undefined,
+            { signal },
+        )
     },
     (s: string) => s,
     60000,
 )
 
 // we can't error here on empty cName because it breaks components/Calc's loader
-export const fetchVariants = async (bcbv: ByCompoundByVariant, cName: string): Promise<string[]> =>
-    cName ? merge(await cachedRemoteVariants(cName), bcbv[cName] ?? []) : []
+export const fetchVariants = async (
+    bcbv: ByCompoundByVariant,
+    cName: string,
+    signal?: AbortSignal,
+): Promise<string[]> =>
+    cName ? merge(await cachedRemoteVariants(cName, signal), bcbv[cName] ?? []) : []
 
 function uriEncode(s: string): string {
     return encodeURIComponent(s).replaceAll('%20', '+')
@@ -74,37 +92,56 @@ export const compoundPath = (cName: CompoundName, del: boolean = false) => {
 // caching is done in types/Compounds
 export async function fetchCompoundDetailsOrNull(
     cName: CompoundName,
+    signal?: AbortSignal,
 ): Promise<Nullable<CompoundInfo>> {
     requireTrue(!!cName[0], 'invalid compound name')
     const path = compoundPath(cName)
-    const response = await fetchJson(`/api/data/compounds/${path}`, CompoundInfoSchema)
+    const response = await fetchJson(
+        `/api/data/compounds/${path}`,
+        CompoundInfoSchema,
+        undefined,
+        { signal },
+    )
     if (response && !response.pctActive) response.pctActive = 1.0
     return response
 }
 
 export const cachedRemoteBlends = cache(
-    async () => await fetchJson('/api/data/blends', BlendNamesListSchema, []),
+    async (signal?: AbortSignal) =>
+        await fetchJson('/api/data/blends', BlendNamesListSchema, [], { signal }),
     () => '',
     60000,
 )
 
-export const fetchBlends = async (local: string[]): Promise<string[]> =>
-    merge(await cachedRemoteBlends(), local)
+export const fetchBlends = async (
+    local: string[],
+    signal?: AbortSignal,
+): Promise<string[]> =>
+    merge(await cachedRemoteBlends(signal), local)
 
 // caching is done in types/Blends
-export async function fetchBlendDetailsOrNull(bName: string): Promise<Nullable<BlendEntry>> {
+export async function fetchBlendDetailsOrNull(
+    bName: string,
+    signal?: AbortSignal,
+): Promise<Nullable<BlendEntry>> {
     requireTrue(!!bName, 'invalid blend name')
     const b = uriEncode(bName)
-    const response = await fetchJson(`/api/data/blends/${b}`, BlendEntrySchema)
+    const response = await fetchJson(
+        `/api/data/blends/${b}`,
+        BlendEntrySchema,
+        undefined,
+        { signal },
+    )
     return response
 }
 
 export const cachedRemoteFrequenciesWithWeights = cache(
-    async () => {
+    async (signal?: AbortSignal) => {
         const remote = await fetchJson(
             '/api/data/frequencies.w',
             FrequencyNamesWithWeightsSchema,
             {},
+            { signal },
         )
         // sorted from backend then remapped
         return Object.fromEntries(Object.entries(remote).map(([k, v]) => [k, iso8601ToNumber(v)]))
@@ -113,10 +150,13 @@ export const cachedRemoteFrequenciesWithWeights = cache(
     60000,
 )
 
-export const fetchFrequencies = async (local: Record<string, number>): Promise<string[]> => {
+export const fetchFrequencies = async (
+    local: Record<string, number>,
+    signal?: AbortSignal,
+): Promise<string[]> => {
     // splice uniquely and sort
     const data = Object.entries({
-        ...(await cachedRemoteFrequenciesWithWeights()),
+        ...(await cachedRemoteFrequenciesWithWeights(signal)),
         ...local,
     })
     return data.sort((a, b) => a[1] - b[1]).map((e) => e[0])
@@ -125,29 +165,37 @@ export const fetchFrequencies = async (local: Record<string, number>): Promise<s
 // caching is done in types/Frequencies
 export async function fetchFrequencyDetailsOrNull(
     fName: string,
+    signal?: AbortSignal,
 ): Promise<Nullable<FrequencyEntry>> {
     requireTrue(!!fName, 'invalid frequency name')
     const f = uriEncode(fName)
-    const response = await fetchJson(`/api/data/frequencies/${f}`, FrequencyEntrySchema)
+    const response = await fetchJson(
+        `/api/data/frequencies/${f}`,
+        FrequencyEntrySchema,
+        undefined,
+        { signal },
+    )
     return response
 }
 
 export const cachedTransformerNames = cache(
-    async () =>
+    async (signal?: AbortSignal) =>
         await fetchJson(
             '/api/data/transformers/names',
             zodNonemptyStringArraySchema('invalid transformer name'),
             [],
+            { signal },
         ),
     () => '',
 )
 
 export const cachedTransformerFrequencies = cache(
-    async () =>
+    async (signal?: AbortSignal) =>
         await fetchJson(
             '/api/data/transformers/frequencies',
             zodNonemptyStringArraySchema('invalid transformer name'),
             [],
+            { signal },
         ),
     () => '',
 )

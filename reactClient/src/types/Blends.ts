@@ -135,15 +135,16 @@ export const blendMapToEditorFields = (map: BlendsMap): BlendEditorRow[] =>
     )
 
 const fetchDetails = cache(
-    async (b: string) => await fetchBlendDetailsOrNull(b),
+    async (b: string, signal?: AbortSignal) => await fetchBlendDetailsOrNull(b, signal),
     (s) => s,
     60000,
 )
 
 export const loadBlendDetailsFromRemote = async (
     row: BlendEditorRow,
+    signal?: AbortSignal,
 ): Promise<Nullable<BlendEditorRow>> =>
-    fetchDetails(row.blend).then((b?: BlendEntry): Nullable<BlendEditorRow> => {
+    fetchDetails(row.blend, signal).then((b?: BlendEntry): Nullable<BlendEditorRow> => {
         if (!b) return undefined
         const o: BlendEditorRow = { ...row }
         setIf(o, 'note', b.note)

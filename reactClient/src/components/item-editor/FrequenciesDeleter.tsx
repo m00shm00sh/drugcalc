@@ -47,7 +47,7 @@ export const FrequenciesDeleter = ({ loginToken }: EditorProps) => {
     } = methods
 
     const frequencyNames = useAsyncResult(makeInvoker({
-        func: async () => await fetchFrequencies({}),
+        func: async (signal?: AbortSignal) => await fetchFrequencies({}, signal),
         args: [],
         initial: [],
         auxDeps: []
