@@ -16,7 +16,7 @@ internal fun Application.configureSecurity() {
             realm = jwtService.realm
             verifier(jwtService.verifier)
             validate { credential ->
-                jwtService.validator(credential)
+                jwtService.run { validator(credential) }
             }
             challenge { scheme, realm ->
                 call.respond(HttpStatusCode.Unauthorized, "invalid or expired token")
