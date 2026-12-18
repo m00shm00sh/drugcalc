@@ -7,6 +7,7 @@ import java.io.File
 
 suspend fun main() {
     val configFile = File("dc-client.json")
+    insecureConfigPermissionsWarning(configFile)?.let { System.err.println(it) }
     val state =
         when {
             configFile.exists() ->
@@ -28,4 +29,5 @@ suspend fun main() {
     prettyJson.encodeToString(state).let {
         configFile.writeText(it)
     }
+    restrictConfigFilePermissions(configFile)
 }
