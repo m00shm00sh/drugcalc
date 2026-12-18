@@ -1,5 +1,6 @@
 package com.moshy.drugcalc.server.http.plugins
 
+import com.moshy.drugcalc.calc.calc.CalculationTimeoutException
 import com.moshy.drugcalc.common.logger
 import com.moshy.drugcalc.server.util.AccessException
 import com.moshy.drugcalc.server.util.AppConfig
@@ -71,6 +72,13 @@ internal fun Application.configureExceptions() {
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
                     call.respondText(text = exMsg(401), status = HttpStatusCode.Unauthorized)
+                }
+
+                is CalculationTimeoutException -> {
+                    logger.debug("408: {}", cause.message)
+                    if (flags.dumpCausesToLog)
+                        causes.forEach { logger.debug("{}", it) }
+                    call.respondText(text = exMsg(408), status = HttpStatusCode.RequestTimeout)
                 }
 
                 else -> {

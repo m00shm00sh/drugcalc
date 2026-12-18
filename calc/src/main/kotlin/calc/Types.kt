@@ -76,6 +76,7 @@ internal typealias TransformerFn =
              Int,
              Int,
              List<Int>,
+             () -> Unit,
         ) -> List<RangeValue<Double, Int>>
 
 

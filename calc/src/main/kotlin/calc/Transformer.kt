@@ -16,7 +16,7 @@ private fun transformerFactory(
     extract: (String, Set<CompoundBase>) -> Collection<CompoundBase>,
     blockTransform: (Map<CompoundBase, List<Double>>) -> Double
 ): TransformerFn =
-    { allVals, spec, start, duration, freq ->
+    { allVals, spec, start, duration, freq, checkCancelled ->
 
         val freqIter = freq.circularIterator()
 
@@ -28,11 +28,13 @@ private fun transformerFactory(
         val window = mutableMapOf<CompoundBase, List<Double>>()
 
         block@ while (blockIndex <= duration) {
+            checkCancelled()
             val blockLast = freqIter.next()
             val blockStartIndex = start + blockIndex
             val blockEndIndex = blockStartIndex + blockLast
 
             for (compoundName in extractNames) {
+                checkCancelled()
                 val valsForName = allVals[compoundName]
                 requireNotNull(valsForName) {
                     "compound <$compoundName> not evaluated prior to transformer <$name>"

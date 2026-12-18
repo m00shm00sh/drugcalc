@@ -35,23 +35,34 @@ class Decoder(
      * @throws IllegalArgumentException if a copy-previous group has no preceding entry
      * @throw IllegalStateException on name resulution because invalid [names] was supplied
      */
-    fun decode(cycle: List<CycleDescription>): Map<Int, CycleCalculation> {
+    fun decode(
+        cycle: List<CycleDescription>,
+        checkCancelled: () -> Unit = {},
+    ): Map<Int, CycleCalculation> {
         val resolvedGroups = resolveGroups(
-            cycle.map { UnresolvedGroup(it.prefix, it.group) }
+            cycle.map {
+                checkCancelled()
+                UnresolvedGroup(it.prefix, it.group)
+            },
+            checkCancelled,
         )
         return cycle.zip(resolvedGroups)
             .groupBy { (_, group) -> group }
             .mapValues { (_, entries) ->
-                decodeGroup(entries.map { (description, _) -> description })
+                decodeGroup(entries.map { (description, _) -> description }, checkCancelled)
             }
     }
 
-    private fun decodeGroup(cycle: List<CycleDescription>): CycleCalculation {
+    private fun decodeGroup(
+        cycle: List<CycleDescription>,
+        checkCancelled: () -> Unit,
+    ): CycleCalculation {
         val transformerCycles: MutableList<CycleDescription> = mutableListOf()
 
         // pass 1: expand blends and resolve names
         val expandedCycles = buildList {
             for (compoundOrTransformer in cycle) {
+                checkCancelled()
                 val name = compoundOrTransformer.compoundOrBlend
                 val variant = compoundOrTransformer.variantOrTransformer
                 when (compoundOrTransformer.prefix) {
@@ -68,6 +79,7 @@ class Decoder(
                         // blendSums is generated from names.blends so assert non-null
                         val blendSum = blendSums[bn]!!
                         for ((cName, cDose) in entry) {
+                            checkCancelled()
                             check(cName in names.compounds) {
                                 "the blend $name contains an unresolved compound $cName"
                             }
@@ -107,6 +119,7 @@ class Decoder(
         // pass 2: decode compounds
         val decodedCycles = buildList {
             for (expandedCycle in expandedCycles) {
+                checkCancelled()
                 val cName = expandedCycle.compoundName
                 // if this throws, some expansion transformation let an unvalidated compound name slip by
                 val cInfo = checkNotNull(names.compounds[cName]) {
@@ -139,7 +152,8 @@ class Decoder(
                             expandedCycle.duration,
                             expandedCycle.freqName,
                             expandedCycle.doseRamp,
-                            cInfo
+                            cInfo,
+                            checkCancelled,
                         )
                     )
                 }
@@ -153,6 +167,7 @@ class Decoder(
         // pass 3: decode transformers
         val decodedTransformerCycles = buildList {
             for (transformerCycle in transformerCycles) {
+                checkCancelled()
                 // the strings were untouched in the compounds & blends pass so clean now
                 val cName = transformerCycle.compoundOrBlend.clean()
                 val transformer = transformerCycle.variantOrTransformer.clean()
@@ -206,7 +221,9 @@ class Decoder(
         freqName: FrequencyName,
         doseRamp: RampedDose,
         cInfo: CompoundInfo,
+        checkCancelled: () -> Unit,
     ): List<DecodedCycle> {
+        checkCancelled()
         val tcStart = start.transcode("start")
         val tcDuration = duration.transcode("duration")
         val freqTicks = resolveFrequency(freqName).mapIndexed { i, v ->
@@ -224,6 +241,7 @@ class Decoder(
             var t = 0
             val freqIter = freqTicks.circularIterator()
             while (t <= tcDuration) {
+                checkCancelled()
                 add(t)
                 t += freqIter.next()
             }
@@ -236,7 +254,9 @@ class Decoder(
         var nextDoseRampBoundary = doseRampFreqTicks.first()
         var doseRampFreqIdx = 0
         for (t in administrationTimes) {
+            checkCancelled()
             while (nextDoseRampBoundary <= t) {
+                checkCancelled()
                 ++completedIntervals
                 ++doseRampFreqIdx
                 nextDoseRampBoundary += doseRampFreqTicks[
@@ -263,6 +283,7 @@ class Decoder(
         val halfLife = cInfo.halfLife / tickDuration
         val tCmax = cInfo.tCmax / tickDuration
         return groups.map { group ->
+            checkCancelled()
             val groupDose = scaledBase + group.k * scaledAdd
             val groupStart = tcStart + group.times.first()
             if (group.times.size == 1) {
@@ -330,12 +351,16 @@ internal data class UnresolvedGroup(val prefix: String?, val group: Int)
  * has not already been claimed by a preceding entry.
  * @return resolved nonnegative group ids, positionally aligned with [cycle]
  */
-internal fun resolveGroups(cycle: List<UnresolvedGroup>): List<Int> {
+internal fun resolveGroups(
+    cycle: List<UnresolvedGroup>,
+    checkCancelled: () -> Unit = {},
+): List<Int> {
     val claimedGroups = mutableSetOf<Int>()
     var nextNewGroup = 1
     var lastGroup: Int? = null
 
     return cycle.map { unresolved ->
+        checkCancelled()
         val group = when (unresolved.group) {
             CycleDescription.GROUP_AUTO_NEW -> {
                 require(unresolved.prefix != CycleDescription.PREFIX_TRANSFORMER) {

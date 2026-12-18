@@ -11,6 +11,8 @@ import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.openapi.describe
 import io.ktor.utils.io.ExperimentalKtorApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @Resource("calc")
 internal class CalcPostRoute
@@ -25,7 +27,8 @@ internal fun Route.configureCalcRoutes() {
             req.config?.let { this + it } ?: this
         }
         val decoder = Decoder(config, resolved)
-        val toCalc = decoder.decode(req.cycle)
+        val decodeContext = currentCoroutineContext()
+        val toCalc = decoder.decode(req.cycle) { decodeContext.ensureActive() }
 
         val result = evaluator.evaluateCycle(toCalc, config)
 

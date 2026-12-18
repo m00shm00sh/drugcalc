@@ -26,12 +26,14 @@ internal fun withServer(
     // for overriding limits (e.g. tight limits in tests)
     limits: AppConfig.Http.Limits = defaultTestLimits(),
     metrics: AppConfig.Metrics = AppConfig.Metrics(),
+    evaluatorConfig: Evaluator.Config = Evaluator.Config(),
     meterRegistry: PrometheusMeterRegistry? = null,
     block: suspend HttpClient.() -> Unit
 ) = testApplication {
     val config = AppConfig.App(
         AppConfig.DevFlags(httpDevMode = true, sendStackTrace = true, enableTestonlyEndpoints = true),
         db = UNUSED_DB_CONFIG,
+        evaluator = evaluatorConfig,
         http = AppConfig.Http(limits = limits),
         jwt = jwtConfig,
         metrics = metrics,
