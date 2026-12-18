@@ -24,14 +24,6 @@ internal fun Application.configureExceptions() {
                 else
                     emptyList()
 
-            fun exMsg(rc: Int): String = buildString {
-                append(rc)
-                append(": ")
-                appendLine(cause.message)
-                if (flags.sendStackTrace)
-                    causes.forEach(::appendLine)
-            }
-
             when (cause) {
                 is BadRequestException,
                 is JsonConvertException,
@@ -41,14 +33,17 @@ internal fun Application.configureExceptions() {
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
 
-                    call.respondText(text = exMsg(400), status = HttpStatusCode.BadRequest)
+                    call.respondText(
+                        text = exceptionResponseText(400, cause, flags, causes),
+                        status = HttpStatusCode.BadRequest,
+                    )
                 }
 
                 is PayloadTooLargeException -> {
                     logger.debug("413: {}", cause.message)
                     call.respondText(
-                        text = exMsg(413),
-                        status = HttpStatusCode.PayloadTooLarge
+                        text = exceptionResponseText(413, cause, flags, causes),
+                        status = HttpStatusCode.PayloadTooLarge,
                     )
                 }
 
@@ -56,28 +51,37 @@ internal fun Application.configureExceptions() {
                     logger.debug("404: {}", cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
-                    call.respondText(text = exMsg(404), status = HttpStatusCode.NotFound)
+                    call.respondText(
+                        text = exceptionResponseText(404, cause, flags, causes),
+                        status = HttpStatusCode.NotFound,
+                    )
                 }
 
                 is AccessException -> {
                     logger.debug("403: {}", cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
-                    call.respondText(text = exMsg(403), status = HttpStatusCode.Forbidden)
+                    call.respondText(
+                        text = exceptionResponseText(403, cause, flags, causes),
+                        status = HttpStatusCode.Forbidden,
+                    )
                 }
 
                 is AuthenticationFailure -> {
                     logger.debug("401: {}", cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
-                    call.respondText(text = exMsg(401), status = HttpStatusCode.Unauthorized)
+                    call.respondText(
+                        text = exceptionResponseText(401, cause, flags, causes),
+                        status = HttpStatusCode.Unauthorized,
+                    )
                 }
 
                 else -> {
                     logger.error("Caught unexpected exception", cause)
                     call.respondText(
-                        text = exMsg(500),
-                        status = HttpStatusCode.InternalServerError
+                        text = exceptionResponseText(500, cause, flags, causes),
+                        status = HttpStatusCode.InternalServerError,
                     )
                 }
             }
@@ -87,6 +91,30 @@ internal fun Application.configureExceptions() {
 
 internal class AuthenticationFailure(s: String = ""): RuntimeException(s)
 
+private fun genericErrorMessage(rc: Int): String = when (rc) {
+    400 -> "bad request"
+    401 -> "unauthorized"
+    403 -> "forbidden"
+    404 -> "not found"
+    413 -> "payload too large"
+    else -> "internal server error"
+}
+
+/** Builds the response body for an error, exposing details only when [AppConfig.DevFlags.sendStackTrace] is set. */
+internal fun exceptionResponseText(
+    rc: Int,
+    cause: Throwable,
+    flags: AppConfig.DevFlags,
+    causes: List<String> = if (flags.sendStackTrace) getCauses(cause) else emptyList(),
+): String =
+    if (!flags.sendStackTrace) {
+        "$rc: ${genericErrorMessage(rc)}"
+    } else buildString {
+        append(rc)
+        append(": ")
+        appendLine(cause.message)
+        causes.forEach(::appendLine)
+    }
 
 // Throwable.stackTraceToString() gives a full stack trace, which is uselessly noisy in a coroutine environment
 private fun getCauses(exc: Throwable): List<String> = buildList {
