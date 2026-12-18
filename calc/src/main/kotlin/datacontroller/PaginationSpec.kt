@@ -7,6 +7,8 @@ import kotlin.math.*
  *
  * 1. When [direction] is [Direction.AFTER], [seekAfter] is the last element of the previous page.
  * 2. When [direction] is [Direction.BEFORE], [seekAfter] is the first element of the next page.
+ *
+ * When [direction] is non-null, [limit] must be in `1..MAX_LIMIT`.
  * */
 data class PaginationSpecifier<T>(
     val limit: Int = 20,
@@ -14,8 +16,13 @@ data class PaginationSpecifier<T>(
     val direction: Direction? = null
 ) {
     init {
-        require((direction == null) || (limit > 0)) {
-            "count must be positive"
+        if (direction != null) {
+            require(limit > 0) {
+                "count must be positive"
+            }
+            require(limit <= MAX_LIMIT) {
+                "count must be at most $MAX_LIMIT"
+            }
         }
         require(!((direction != null) xor (seekAfter != null))) {
             "non-null direction must be tied with non-null seekAfter"
@@ -26,6 +33,11 @@ data class PaginationSpecifier<T>(
         AFTER,
         BEFORE,
     }
+
+    companion object {
+        /** Maximum permitted page size for paginated queries. */
+        const val MAX_LIMIT = 1000
+    }
 }
 
 /** Returns a paginated slice view of a sorted list.
@@ -35,8 +47,12 @@ data class PaginationSpecifier<T>(
 internal fun <E : Comparable<E>> ListAsSortedSet<E>.paginateList(
     paginationSpecifier: PaginationSpecifier<E>
 ): ListAsSortedSet<E> {
-    fun sizeMin(i: Int) = min(i, size)
-    fun sizeMax(i: Int) = max(i, 0)
+    fun clampedRange(start: Long, end: Long): Pair<Int, Int> {
+        val max = size.toLong()
+        val from = start.coerceIn(0L, max).toInt()
+        val to = end.coerceIn(from.toLong(), max).toInt()
+        return from to to
+    }
     val l = list
     return when (paginationSpecifier.direction) {
         null ->
@@ -44,22 +60,16 @@ internal fun <E : Comparable<E>> ListAsSortedSet<E>.paginateList(
             l
         PaginationSpecifier.Direction.AFTER -> {
             val i = paginationSpecifier.seekAfter?.let { l.binarySearch(paginationSpecifier.seekAfter) } ?: -1
-            if (i >= 0)
-                l.subList(sizeMin(i + 1), sizeMin(i + 1 + paginationSpecifier.limit))
-            else {
-                val insertionPoint = -(i + 1)
-                l.subList(sizeMin(insertionPoint), sizeMin(insertionPoint + paginationSpecifier.limit))
-            }
+            val start = if (i >= 0) i.toLong() + 1 else -(i.toLong() + 1)
+            val (from, to) = clampedRange(start, start + paginationSpecifier.limit)
+            l.subList(from, to)
         }
 
         PaginationSpecifier.Direction.BEFORE -> {
             val i = paginationSpecifier.seekAfter?.let { l.binarySearch(paginationSpecifier.seekAfter) } ?: -1
-            if (i >= 0)
-                l.subList(sizeMax(i - paginationSpecifier.limit), i)
-            else {
-                val insertionPoint = -(i + 1)
-                l.subList(sizeMax(insertionPoint - paginationSpecifier.limit), insertionPoint)
-            }
+            val end = if (i >= 0) i.toLong() else -(i.toLong() + 1)
+            val (from, to) = clampedRange(end - paginationSpecifier.limit, end)
+            l.subList(from, to)
         }
     }.assertIsSortedSet()
 }
