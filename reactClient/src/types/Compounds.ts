@@ -170,8 +170,9 @@ const fetchDetails = cache(fetchCompoundDetailsOrNull, packCompoundName, 60000)
 
 export const loadCompoundDetailsFromRemote = async (
     row: CompoundEditorRow,
+    signal?: AbortSignal,
 ): Promise<Nullable<CompoundEditorRow>> =>
-    fetchDetails(compoundNameOf(row)).then((i?: CompoundInfo): Nullable<CompoundEditorRow> => {
+    fetchDetails(compoundNameOf(row), signal).then((i?: CompoundInfo): Nullable<CompoundEditorRow> => {
         if (!i) return undefined
         const o: CompoundEditorRow = { ...row, ...i }
         o.halfLife = iso8601ToDisplay(o.halfLife)

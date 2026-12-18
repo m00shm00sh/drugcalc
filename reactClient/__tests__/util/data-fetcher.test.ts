@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals'
+import fetchMock from 'jest-fetch-mock'
 
 import type { CompoundInfo, CompoundName } from '../../src/types/Compounds'
 
@@ -25,6 +26,7 @@ import {
     checkCacheableFetch404,
     checkCorrectEndpoint,
     checkUncachedFetch,
+    lastCallParams,
     lastCallPathItems,
     mockCacheableFetch,
     mockNextFetch404,
@@ -66,6 +68,20 @@ describe('cachedRemoteCompounds', () => {
     it('should return an empty list on 404', () =>
         checkCacheableFetch404(cachedRemoteCompounds, () => cachedRemoteCompounds(), [])
     )
+    it('should propagate abort signals through the cache', async () => {
+        cachedRemoteCompounds.invalidateAll()
+        fetchMock.mockOnce(() => new Promise(() => {}))
+        const controller = new AbortController()
+
+        const promise = cachedRemoteCompounds(controller.signal)
+        const fetchSignal = lastCallParams().signal as AbortSignal
+        expect(fetchSignal).toBeInstanceOf(AbortSignal)
+
+        controller.abort()
+
+        await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+        expect(fetchSignal.aborted).toBe(true)
+    })
 })
 
 describe('fetchCompounds', () => {

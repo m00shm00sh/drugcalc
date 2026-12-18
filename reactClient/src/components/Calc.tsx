@@ -353,14 +353,19 @@ export const Calc = () => {
 
     // for useAsyncFetch, auxDeps = [localCompoundNames]
     const getCompounds = useMemo(
-        () => cache(async () => await fetchCompounds(localCompoundNames), () => '', 60000),
+        () => cache(
+            async (signal?: AbortSignal) => await fetchCompounds(localCompoundNames, signal),
+            () => '',
+            60000,
+        ),
         [localCompoundNames],
     )
 
     // for useAsyncFetch, auxDeps = [localCompoundNames]
     const getVariants = useMemo(
         () => cache(
-            async (c: string) => await fetchVariants(localCompoundNames, c),
+            async (c: string, signal?: AbortSignal) =>
+                await fetchVariants(localCompoundNames, c, signal),
             (s) => s,
             60000,
         ),
@@ -373,7 +378,11 @@ export const Calc = () => {
     )
     // for useAsyncFetch, auxDeps = [localBlendNames]
     const getBlends = useMemo(
-        () => cache(async () => await fetchBlends(localBlendNames), () => '', 60000),
+        () => cache(
+            async (signal?: AbortSignal) => await fetchBlends(localBlendNames, signal),
+            () => '',
+            60000,
+        ),
         [localBlendNames],
     )
 
@@ -383,7 +392,10 @@ export const Calc = () => {
     )
     // for useAsyncFetch, auxDeps = [localFrequencyItems]
     const getFrequencies = useMemo(
-        () => cache(async () => await fetchFrequencies(localFrequencyItems), () => ''),
+        () => cache(
+            async (signal?: AbortSignal) => await fetchFrequencies(localFrequencyItems, signal),
+            () => '',
+        ),
         [localFrequencyItems],
     )
 

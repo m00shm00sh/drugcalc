@@ -88,15 +88,16 @@ export const frequencyMapToEditorFields = (map: FrequenciesMap): FrequencyEditor
     )
 
 const fetchDetails = cache(
-    async (f: string) => await fetchFrequencyDetailsOrNull(f),
+    async (f: string, signal?: AbortSignal) => await fetchFrequencyDetailsOrNull(f, signal),
     (s) => s,
     60000,
 )
 
 export const loadFrequencyDetailsFromRemote = async (
     row: FrequencyEditorRow,
+    signal?: AbortSignal,
 ): Promise<Nullable<FrequencyEditorRow>> =>
-    fetchDetails(row.frequency).then((f?: FrequencyEntry): Nullable<FrequencyEditorRow> => {
+    fetchDetails(row.frequency, signal).then((f?: FrequencyEntry): Nullable<FrequencyEditorRow> => {
         if (!f) return undefined
         const o: FrequencyEditorRow = {
             ...row,

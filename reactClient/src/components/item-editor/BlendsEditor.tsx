@@ -263,12 +263,17 @@ export const BlendsEditor = (loginProps: EditorProps) => {
 
     // for useAsyncFetch, auxDeps = [localCompoundNames]
     const getCompounds = useMemo(
-        () => cache(async () => await fetchCompounds(localCompoundNames), () => '', 60000),
+        () => cache(
+            async (signal?: AbortSignal) => await fetchCompounds(localCompoundNames, signal),
+            () => '',
+            60000,
+        ),
         [localCompoundNames],
     )
     const getVariants = useMemo(
         () => cache(
-            async (c: string) => await fetchVariants(localCompoundNames, c),
+            async (c: string, signal?: AbortSignal) =>
+                await fetchVariants(localCompoundNames, c, signal),
             (s) => s,
             60000,
         ),

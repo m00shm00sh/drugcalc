@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals'
+import { createAbortError } from '../../src/util/abort'
 import cache, { DEFAULT_WRITE_EXPIRE_AFTER_MSEC } from '../../src/util/cache'
 import type { Invalidatable } from '../../src/util/cache'
 
@@ -10,7 +11,7 @@ describe('cache', () => {
     })
 
     const nextC = <R, T extends unknown[]>(
-        func: (...args: [...T]) => Promise<R>,
+        func: (...args: [...T, AbortSignal?]) => Promise<R>,
         keyHasher: (...args: [...T]) => string,
         writeTimeoutMsec: number | undefined = undefined,
     ) => {
@@ -74,5 +75,54 @@ describe('cache', () => {
     it('should default timeout to the largest setTimeout delay', () => {
         const m = nextC(testFunc0, () => '')
         expect(m.writeExpireAfterMsec).toBe(DEFAULT_WRITE_EXPIRE_AFTER_MSEC)
+    })
+
+    it('should not cache aborted requests', async () => {
+        invokeCount = 0
+        let attempt = 0
+        const m = nextC(
+            (signal?: AbortSignal) => {
+                ++invokeCount
+                if (++attempt === 1) {
+                    return new Promise<string>((_, reject) => {
+                        signal?.addEventListener(
+                            'abort',
+                            () => reject(createAbortError('aborted')),
+                            { once: true },
+                        )
+                    })
+                }
+                return Promise.resolve('ok')
+            },
+            () => '',
+            1000,
+        )
+        const controller = new AbortController()
+        const first = m(controller.signal)
+
+        controller.abort()
+
+        await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+        await expect(m()).resolves.toBe('ok')
+        expect(invokeCount).toBe(2)
+    })
+
+    it('should not cache timed-out requests', async () => {
+        invokeCount = 0
+        let attempt = 0
+        const m = nextC(
+            async () => {
+                ++invokeCount
+                if (++attempt === 1)
+                    throw createAbortError('timed out', 'TimeoutError')
+                return 'ok'
+            },
+            () => '',
+            1000,
+        )
+
+        await expect(m()).rejects.toMatchObject({ name: 'TimeoutError' })
+        await expect(m()).resolves.toBe('ok')
+        expect(invokeCount).toBe(2)
     })
 })
