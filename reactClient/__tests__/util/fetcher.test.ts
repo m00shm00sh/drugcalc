@@ -1,4 +1,5 @@
-import { describe, expect, it } from '@jest/globals'
+import { beforeEach, describe, expect, it } from '@jest/globals'
+import fetchMock from 'jest-fetch-mock'
 import { z } from 'zod'
 import {
     mockNextFetchFail,
@@ -7,7 +8,8 @@ import {
     mockNextFetch,
     checkHeaders,
     checkParams,
-    resetMock
+    resetMock,
+    lastCallParams
 } from '../__fetch_utils'
 
 import { del, fetchJson, NO_RESPONSE, postJson } from '../../src/util/fetcher'
@@ -135,5 +137,64 @@ describe('del', () => {
     it('should return true on success', async () => {
         mockNextFetch({})
         expect(await del('', 'a')).toBe(true)
+    })
+})
+
+describe('cancellation', () => {
+    beforeEach(resetMock)
+
+    const zStoN = z.record(z.string(), z.number())
+
+    it('propagates an abort signal and rejects with AbortError on abort', async () => {
+        fetchMock.mockOnce(() => new Promise(() => {}))
+        const controller = new AbortController()
+        const promise = fetchJson('', zStoN, undefined, { signal: controller.signal })
+        const fetchSignal = lastCallParams().signal as AbortSignal
+        expect(fetchSignal).toBeInstanceOf(AbortSignal)
+        expect(fetchSignal.aborted).toBe(false)
+
+        controller.abort()
+
+        expect(fetchSignal.aborted).toBe(true)
+        await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+    })
+
+    it('rejects immediately when given an already-aborted signal', async () => {
+        const controller = new AbortController()
+        controller.abort()
+
+        await expect(
+            fetchJson('', zStoN, undefined, { signal: controller.signal })
+        ).rejects.toMatchObject({ name: 'AbortError' })
+        expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('times out stalled requests and aborts fetch', async () => {
+        fetchMock.mockOnce(() => new Promise(() => {}))
+        const promise = fetchJson('', zStoN, undefined, { timeoutMs: 10 })
+        const fetchSignal = lastCallParams().signal as AbortSignal
+
+        await expect(promise).rejects.toMatchObject({ name: 'TimeoutError' })
+        expect(fetchSignal.aborted).toBe(true)
+    })
+
+    it('propagates cancellation through postJson', async () => {
+        fetchMock.mockOnce(() => new Promise(() => {}))
+        const controller = new AbortController()
+        const promise = postJson('', NO_RESPONSE, {}, {}, { signal: controller.signal })
+
+        controller.abort()
+
+        await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+    })
+
+    it('propagates cancellation through del instead of returning false', async () => {
+        fetchMock.mockOnce(() => new Promise(() => {}))
+        const controller = new AbortController()
+        const promise = del('', 'a', { signal: controller.signal })
+
+        controller.abort()
+
+        await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
     })
 })
