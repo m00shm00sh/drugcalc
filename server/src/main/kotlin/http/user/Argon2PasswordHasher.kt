@@ -118,7 +118,9 @@ internal class Argon2PasswordHasher(
             return null
         if (params.parallelism > MAX_PARSED_PARALLELISM)
             return null
-        if (salt.size !in MIN_SALT_BYTES..MAX_SALT_BYTES || hash.isEmpty())
+        if (salt.size !in MIN_SALT_BYTES..MAX_SALT_BYTES)
+            return null
+        if (hash.size !in 1..MAX_HASH_BYTES)
             return null
 
         return ParsedHash(params, salt, hash)
@@ -158,6 +160,7 @@ internal class Argon2PasswordHasher(
         const val HASH_BYTES = 32
         const val MIN_SALT_BYTES = 8
         const val MAX_SALT_BYTES = 64
+        const val MAX_HASH_BYTES = 64
         const val SERIALIZED_VERSION = 19
 
         const val MAX_PARSED_MEMORY_KB = 1 shl 20
