@@ -1,10 +1,13 @@
 package com.moshy.drugcalc.server.http.user
 
 import kotlinx.coroutines.runBlocking
+import org.bouncycastle.crypto.generators.Argon2BytesGenerator
+import org.bouncycastle.crypto.params.Argon2Parameters
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.Base64
 
 internal class Argon2PasswordHasherTest {
     private val hasher = cheapHasher()
@@ -49,6 +52,29 @@ internal class Argon2PasswordHasherTest {
         )) {
             assertFalse(hasher.verify(PASSWORD, encoded), encoded)
         }
+    }
+
+    @Test
+    fun `hash length cap rejects oversized hashes and accepts the maximum`() = runBlocking {
+        val salt = ByteArray(16) { 1 }
+        fun encode(hash: ByteArray): String {
+            fun b64(bytes: ByteArray) = Base64.getEncoder().withoutPadding().encodeToString(bytes)
+            return "\$argon2id\$v=19\$m=1024,t=1,p=1\$${b64(salt)}\$${b64(hash)}"
+        }
+
+        assertFalse(hasher.verify(PASSWORD, encode(ByteArray(65))))
+
+        val params = Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
+            .withVersion(Argon2Parameters.ARGON2_VERSION_13)
+            .withSalt(salt)
+            .withMemoryAsKB(1024)
+            .withIterations(1)
+            .withParallelism(1)
+            .build()
+        val hash = ByteArray(64)
+        Argon2BytesGenerator().apply { init(params) }
+            .generateBytes(PASSWORD.toByteArray(Charsets.UTF_8), hash)
+        assertTrue(hasher.verify(PASSWORD, encode(hash)))
     }
 
     @Test
