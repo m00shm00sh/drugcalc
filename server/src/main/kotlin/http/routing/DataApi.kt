@@ -7,10 +7,12 @@ import com.moshy.drugcalc.calc.datacontroller.DataController.Companion.DONT_EXPA
 import com.moshy.drugcalc.server.http.plugins.authenticatedAsAdmin
 import com.moshy.drugcalc.common.oneOf
 import com.moshy.ProxyMap
+import com.moshy.drugcalc.common.toTruthy
 import com.moshy.drugcalc.calc.calc.TRANSFORMER_FREQ_INFO
 import com.moshy.drugcalc.calc.calc.getTransformersInfo
 import com.moshy.drugcalc.server.http.routing.util.*
 import com.moshy.drugcalc.server.util.AccessException
+import com.moshy.drugcalc.server.util.AppConfig
 import com.moshy.drugcalc.types.calccommand.TransformerInfo
 import io.ktor.resources.*
 import io.ktor.server.plugins.di.dependencies
@@ -45,6 +47,7 @@ internal class DataRoute {
         val parent: DataRoute,
         val _from: UrlString? = null,
         val limit: Int? = null,
+        val nopage: String? = null,
     ) {
         val from: CompoundBase?
             get() = _from?.value?.let(::CompoundBase)
@@ -59,6 +62,7 @@ internal class DataRoute {
         val _compound: UrlString,
         val _from: UrlString? = null,
         val limit: Int? = null,
+        val nopage: String? = null,
     ) {
         val compound: CompoundBase
             get() = CompoundBase(_compound.value)
@@ -82,6 +86,7 @@ internal class DataRoute {
         val parent: DataRoute,
         val _from: UrlString? = null,
         val limit: Int? = null,
+        val nopage: String? = null,
     ) {
         val from: BlendName?
             get() = _from?.value?.let(::BlendName)
@@ -102,6 +107,7 @@ internal class DataRoute {
         val parent: DataRoute,
         val _from: UrlString? = null,
         val limit: Int? = null,
+        val nopage: String? = null,
     ) {
         val from: FrequencyName?
             get() = _from?.value?.let(::FrequencyName)
@@ -135,6 +141,7 @@ internal class DataRoute {
 
 internal fun Route.configureDataRoutes() {
     val dataController: DataController by dependencies
+    val limits: AppConfig.Http.Limits by dependencies
     authenticatedAsAdmin {
         post<DataRoute, Data, Unit> { _, newData ->
             requireOperationSucceeded { dataController.putEntries(newData) }
@@ -145,7 +152,12 @@ internal fun Route.configureDataRoutes() {
     }
 
     get<DataRoute.CompoundsList, List<CompoundBase>> { params ->
-        val pagination = paginationSpecifier(params.from, params.limit)
+        val pagination = paginationSpecifier(
+            params.from,
+            params.limit,
+            limits.maxPageSize,
+            params.nopage.toTruthy(),
+        )
         val names = dataController.getCompoundNames(pagination)
         names.list
     }
@@ -167,7 +179,12 @@ internal fun Route.configureDataRoutes() {
         }
     }
     get<DataRoute.CompoundVariantsList, List<String>> { params ->
-        val pagination = paginationSpecifier(params.from, params.limit)
+        val pagination = paginationSpecifier(
+            params.from,
+            params.limit,
+            limits.maxPageSize,
+            params.nopage.toTruthy(),
+        )
         val names = dataController.getVariantsForCompound(params.compound, pagination)
         names.list
     }
@@ -217,7 +234,12 @@ internal fun Route.configureDataRoutes() {
     }
 
     get<DataRoute.BlendsList, List<BlendName>> { params ->
-        val pagination = paginationSpecifier(params.from, params.limit)
+        val pagination = paginationSpecifier(
+            params.from,
+            params.limit,
+            limits.maxPageSize,
+            params.nopage.toTruthy(),
+        )
         val names = dataController.getBlendNames(pagination)
         names.list
     }
@@ -257,7 +279,12 @@ internal fun Route.configureDataRoutes() {
         }
     }
     get<DataRoute.FrequenciesList, List<FrequencyName>> { route ->
-        val pagination = paginationSpecifier(route.from, route.limit)
+        val pagination = paginationSpecifier(
+            route.from,
+            route.limit,
+            limits.maxPageSize,
+            route.nopage.toTruthy(),
+        )
         val names = dataController.getFrequencyNames(pagination)
         names.list
     }

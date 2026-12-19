@@ -163,6 +163,39 @@ internal class DataApiEndpointsTest {
         }
     }
 
+    @Test
+    fun `pagination respects maxPageSize and supports nopage`() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(maxPageSize = 2),
+    ) {
+        val expected = DataControllerTestSupport.expectedCompoundNames
+        val firstPage = expected.take(2)
+
+        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds") {
+            assertEquals(firstPage, this)
+        }
+        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds?limit=1") {
+            assertEquals(expected.take(1), this)
+        }
+        for (badLimit in listOf("0", "-1", "3")) {
+            testEndpoint<Unit, Unit>(
+                Method.GetJson,
+                "/api/data/compounds?limit=$badLimit",
+                responseCode = HttpStatusCode.BadRequest,
+                message = "GET /api/data/compounds with limit=$badLimit",
+            )
+        }
+        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds?nopage=true") {
+            assertEquals(expected, this)
+        }
+        testEndpoint<Unit, List<CompoundBase>>(
+            Method.GetJson,
+            "/api/data/compounds?nopage=1&limit=999",
+        ) {
+            assertEquals(expected, this)
+        }
+    }
+
     /*
      * /api/data/compounds POST
      */
