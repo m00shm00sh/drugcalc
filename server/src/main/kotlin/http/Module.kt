@@ -43,6 +43,7 @@ internal fun Application.configureModule(
         provide<AppConfig.Http.Limits> { config.http.limits }
         provide<AppConfig.Jwt> { config.jwt }
         provide<AppConfig.Metrics> { config.metrics }
+        provide<AppConfig.LoginThrottle> { config.loginThrottle }
         provide<DBConfig> { config.db }
         provide<DataController.Config> { config.datacontroller }
         provide<Evaluator.Config> { config.evaluator }
@@ -90,6 +91,9 @@ internal fun Application.configureModule(
         }
         provideIfAbsent<JwtService> {
             JwtService(resolve<AppConfig.Jwt>(), resolve<UserService>())
+        }
+        provideIfAbsent<LoginAttemptLimiter> {
+            LoginAttemptLimiter(resolve<AppConfig.LoginThrottle>())
         }
     }
 

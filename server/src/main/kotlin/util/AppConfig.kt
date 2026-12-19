@@ -38,6 +38,8 @@ internal object AppConfig {
             val clientRateLimit: RateLimit = RateLimit(num = 10),
             // effective upper bound for paginated list responses
             val maxPageSize: Int = PaginationSpecifier.DEFAULT_MAX_LIMIT,
+            // dedicated per-client limit for the login endpoint
+            val loginRateLimit: RateLimit = RateLimit(num = 10, time = 1.toDuration(DurationUnit.MINUTES)),
         ) {
             init {
                 require(maxPageSize > 0) { "maxPageSize must be positive" }
@@ -72,6 +74,20 @@ internal object AppConfig {
         val ipWhitelist: List<String> = listOf("127.0.0.1", "::1"),
     )
 
+    data class LoginThrottle(
+        val maxFailures: Int = 5,
+        val failureWindow: Duration = 15.toDuration(DurationUnit.MINUTES),
+        val lockout: Duration = 15.toDuration(DurationUnit.MINUTES),
+        val maxTrackedUsernames: Int = 10_000,
+    ) {
+        init {
+            require(maxFailures > 0) { "maxFailures must be positive" }
+            require(failureWindow > Duration.ZERO) { "failureWindow must be positive" }
+            require(lockout > Duration.ZERO) { "lockout must be positive" }
+            require(maxTrackedUsernames > 0) { "maxTrackedUsernames must be positive" }
+        }
+    }
+
     data class App(
         val flags: DevFlags = DevFlags(),
         val evaluator: Evaluator.Config = Evaluator.Config(),
@@ -80,6 +96,7 @@ internal object AppConfig {
         val http: Http,
         val jwt: Jwt,
         val metrics: Metrics = Metrics(),
+        val loginThrottle: LoginThrottle = LoginThrottle(),
     )
 
 	/* In Hoplite v3:
