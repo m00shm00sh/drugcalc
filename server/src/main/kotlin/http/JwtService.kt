@@ -9,6 +9,7 @@ import com.moshy.drugcalc.types.login.User
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.jwt.*
 import io.ktor.server.auth.principal
+import io.ktor.util.AttributeKey
 import kotlin.time.*
 
 
@@ -35,24 +36,31 @@ internal class JwtService(
             .sign(Algorithm.HMAC256(jwtConfig.secret.value))
     }
 
-    suspend fun validator(credential: JWTCredential): JWTPrincipal? {
-        val user = credential.payload.getClaim(CLAIM_USER).asString() ?: return null
+    suspend fun ApplicationCall.validator(credential: JWTCredential): JWTPrincipal? {
+        val username = credential.payload.getClaim(CLAIM_USER).asString() ?: return null
+        if (!credential.payload.audience.contains(jwtConfig.audience))
+            return null
         // if we have a JWT referencing a non-existent user, then that's clearly a problem
-        userService.findUser(user) ?: return null
-        if (credential.payload.audience.contains(jwtConfig.audience))
-            return JWTPrincipal(credential.payload)
-        return null
+        val user = userService.findUser(username) ?: return null
+        attributes.put(VALIDATED_USER_KEY, user)
+        return JWTPrincipal(credential.payload)
     }
 
     companion object {
         private const val CLAIM_USER = "user"
         private const val CLAIM_ROLE = "role"
+        private val VALIDATED_USER_KEY = AttributeKey<User>("JwtService.validatedUser")
+
+        fun getValidatedUser(call: ApplicationCall): User? =
+            call.attributes.getOrNull(VALIDATED_USER_KEY)
 
         fun getUser(call: ApplicationCall): String? =
-            call.principal<JWTPrincipal>()?.payload?.getClaim(CLAIM_USER)?.asString()
+            getValidatedUser(call)?.name
+                ?: call.principal<JWTPrincipal>()?.payload?.getClaim(CLAIM_USER)?.asString()
 
         fun getIsAdmin(call: ApplicationCall): Boolean? =
-            call.principal<JWTPrincipal>()?.payload?.getClaim(CLAIM_ROLE)?.asBoolean()
+            getValidatedUser(call)?.isAdmin
+                ?: call.principal<JWTPrincipal>()?.payload?.getClaim(CLAIM_ROLE)?.asBoolean()
 
     }
 

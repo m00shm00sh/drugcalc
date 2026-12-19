@@ -47,7 +47,7 @@ internal fun Route.configureLoginRoutes() {
     if (flags.enableTestonlyEndpoints) {
         authenticate {
             get<AuthTestRoute.Role, Map<String, String>> { _ ->
-                val user = userService.findUser(JwtService.getUser(call))!!
+                val user = checkNotNull(JwtService.getValidatedUser(call))
                 mapOf(
                     "user" to user.name,
                     "admin" to user.isAdmin.toString()
