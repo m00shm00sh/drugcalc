@@ -36,8 +36,10 @@ private fun ApplicationCall.noPageEnabled(
     if (!requested)
         return false
     val username = JwtService.getUser(this)
-    if (JwtService.getIsAdmin(this) == true)
+    if (JwtService.getIsAdmin(this) == true) {
+        meterRegistry.incrementCounter("drugcalc.pagination.nopage_allowed")
         return true
+    }
     val principal = if (username == null) "anonymous" else "non_admin"
     meterRegistry.incrementCounter(
         "drugcalc.pagination.nopage_unauthorized",

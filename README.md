@@ -106,7 +106,8 @@ Available metrics include:
 - Caffeine/Aedile cache statistics for the data controller caches (`cache_*`, tagged with `cache`)
 - Application metrics: `drugcalc_calc_evaluate_seconds`, `drugcalc_calc_cycles_total`,
   `drugcalc_auth_login_total`, `drugcalc_data_mutation_seconds`,
-  `drugcalc_pagination_nopage_unauthorized_total`, and `drugcalc_db_operation_seconds`
+  `drugcalc_pagination_nopage_unauthorized_total`, `drugcalc_pagination_nopage_allowed_total`, and
+  `drugcalc_db_operation_seconds`
 
 ## Pagination
 The list endpoints (`GET /api/data/compounds`, `/api/data/compounds/{compound}` for variants,
@@ -122,7 +123,8 @@ the previous page) and `limit` (page size; defaults to 20, clamped to the config
   pagination entirely and return the full list, for example `?nopage=true`. The parameter is ignored
   for unauthenticated and non-admin users (they receive normal paginated behavior), and unauthorized
   attempts are logged and counted in the `drugcalc_pagination_nopage_unauthorized_total` metric tagged
-  by `principal` (`anonymous` or `non_admin`). `_from` and `limit` are ignored when `nopage` is
+  by `principal` (`anonymous` or `non_admin`). Admin bypasses are counted in
+  `drugcalc_pagination_nopage_allowed_total`. `_from` and `limit` are ignored when `nopage` is
   active for an admin.
 
 ## Building

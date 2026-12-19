@@ -243,6 +243,10 @@ internal class DataApiEndpointsTest {
             registry.get("drugcalc.pagination.nopage_unauthorized")
                 .tags("principal", "non_admin").counter().count(),
         )
+        assertEquals(
+            5.0,
+            registry.get("drugcalc.pagination.nopage_allowed").counter().count(),
+        )
     }
 
     /*
