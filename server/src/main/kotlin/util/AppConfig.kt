@@ -3,6 +3,7 @@ package com.moshy.drugcalc.server.util
 import com.moshy.drugcalc.calc.calc.Evaluator
 import com.moshy.drugcalc.types.datasource.DBConfig
 import com.moshy.drugcalc.calc.datacontroller.DataController
+import com.moshy.drugcalc.calc.datacontroller.PaginationSpecifier
 import com.sksamuel.hoplite.*
 import kotlin.time.*
 
@@ -35,7 +36,15 @@ internal object AppConfig {
             val globalRateLimit: RateLimit = RateLimit(num = 1000),
             // applied per client; keeps one client from starving the rest
             val clientRateLimit: RateLimit = RateLimit(num = 10),
+            // effective upper bound for paginated list responses
+            val maxPageSize: Int = PaginationSpecifier.DEFAULT_MAX_LIMIT,
         ) {
+            init {
+                require(maxPageSize > 0) { "maxPageSize must be positive" }
+                require(maxPageSize <= PaginationSpecifier.MAX_LIMIT) {
+                    "maxPageSize must be at most ${PaginationSpecifier.MAX_LIMIT}"
+                }
+            }
             data class RateLimit(
                 val num: Int,
                 val time: Duration = 1.toDuration(DurationUnit.SECONDS),

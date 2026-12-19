@@ -24,6 +24,15 @@ class PaginationTest {
     }
 
     @Test
+    fun `AFTER with null seekAfter starts at the beginning`() {
+        val data = listOf(1, 3, 5).assertIsSortedSet()
+        assertEquals(
+            listOf(1, 3).assertIsSortedSet(),
+            data.paginateList(PaginationSpecifier(2, null, PaginationSpecifier.Direction.AFTER)),
+        )
+    }
+
+    @Test
     fun `pagination rejects limits outside the supported range`() {
         val after = PaginationSpecifier.Direction.AFTER
         assertThrows<IllegalArgumentException> { PaginationSpecifier(0, 1, after) }

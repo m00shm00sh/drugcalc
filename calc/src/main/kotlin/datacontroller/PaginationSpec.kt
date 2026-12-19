@@ -5,13 +5,14 @@ import kotlin.math.*
 
 /** Specify a pagination clause with a limit of [seekAfter] and seek value of [seek] subject to [direction].
  *
- * 1. When [direction] is [Direction.AFTER], [seekAfter] is the last element of the previous page.
+ * 1. When [direction] is [Direction.AFTER], [seekAfter] is the last element of the previous page,
+ *    or null to start at the first element.
  * 2. When [direction] is [Direction.BEFORE], [seekAfter] is the first element of the next page.
  *
  * When [direction] is non-null, [limit] must be in `1..MAX_LIMIT`.
  * */
 data class PaginationSpecifier<T>(
-    val limit: Int = 20,
+    val limit: Int = DEFAULT_LIMIT,
     val seekAfter: T? = null,
     val direction: Direction? = null
 ) {
@@ -24,8 +25,11 @@ data class PaginationSpecifier<T>(
                 "count must be at most $MAX_LIMIT"
             }
         }
-        require(!((direction != null) xor (seekAfter != null))) {
-            "non-null direction must be tied with non-null seekAfter"
+        require(direction == Direction.AFTER || (direction == null && seekAfter == null) || seekAfter != null) {
+            "non-null direction must be tied with non-null seekAfter (except AFTER with start)"
+        }
+        require(direction != null || seekAfter == null) {
+            "non-null seekAfter requires a direction"
         }
     }
 
@@ -35,8 +39,12 @@ data class PaginationSpecifier<T>(
     }
 
     companion object {
-        /** Maximum permitted page size for paginated queries. */
-        const val MAX_LIMIT = 1000
+        /** Default page size when a client does not specify `limit`. */
+        const val DEFAULT_LIMIT = 20
+        /** Default effective upper limit used by the HTTP server. */
+        const val DEFAULT_MAX_LIMIT = 1000
+        /** Absolute hard ceiling for any configured or requested page size. */
+        const val MAX_LIMIT = 10_000
     }
 }
 
