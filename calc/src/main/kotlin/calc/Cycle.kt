@@ -16,12 +16,17 @@ import kotlin.time.toDuration
  * @see CalcConfig
  * @throws IllegalArgumentException if a transformer is invalid
  */
-fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResult<XYList.OfRaw> {
+fun evaluateDecodedCycle(
+    cycle: CycleCalculation,
+    config: CalcConfig,
+    checkCancelled: () -> Unit = {},
+): CycleResult<XYList.OfRaw> {
     val reducedCycles: Map<CompoundBase, List<Double>> =
-        evaluateAndReduceCompoundCycles(cycle.compounds, config)
+        evaluateAndReduceCompoundCycles(cycle.compounds, config, checkCancelled)
 
     val transformVals: Map<String, List<RangeValue<Double, Int>>> =
         cycle.transformers.associate { transformerCycle ->
+            checkCancelled()
             val activeCompound = transformerCycle.compound
             val transformerName = checkNotNull(transformerCycle.transformer)
             val transformerFn = requireNotNull(transformerEntries[transformerName]) {
@@ -33,10 +38,12 @@ fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResu
                 activeCompound,
                 transformerCycle.start,
                 transformerCycle.duration,
-                transformerCycle.freqs
+                transformerCycle.freqs,
+                checkCancelled,
             )
         }
 
+    checkCancelled()
     return CycleResult(
         reducedCycles.entries.associate { (k, v) -> k.value to v.toXYList() } +
             transformVals.mapValues { it.value.toXYList() }
@@ -49,11 +56,15 @@ fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResu
  * m: Map<String, List<Double>>, where the key is the active compound name and the value is a list where each index is
  * time past zero and the value at that index is the total dose at that time.
  */
-internal fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>, config: CalcConfig)
-: Map<CompoundBase, List<Double>> {
+internal fun evaluateAndReduceCompoundCycles(
+    cycles: List<DecodedCycle>,
+    config: CalcConfig,
+    checkCancelled: () -> Unit = {},
+): Map<CompoundBase, List<Double>> {
     val allCycles: Map<CompoundBase, MutableList<OffsetList<Double>>> =
         buildMap {
             for (decodedCycle in cycles) {
+                checkCancelled()
                 val dose = checkNotNull(decodedCycle.dose)
                 val halfLife = checkNotNull(decodedCycle.halfLife)
                 val correctedDose =
@@ -69,14 +80,14 @@ internal fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>, config:
                         dose
                 val cycleVals = compoundCycle(
                         correctedDose, halfLife, decodedCycle.duration, decodedCycle.freqs,
-                        config.cutoffMilligrams, decodedCycle.tCmax)
+                        config.cutoffMilligrams, decodedCycle.tCmax, checkCancelled)
                 if (cycleVals.isEmpty()) continue
                 getOrPut(CompoundBase(decodedCycle.compound)) { mutableListOf() }
                     .add(cycleVals.toOffsetList(decodedCycle.start))
             }
         }
 
-    return allCycles.mapValues { (_, cycles) -> reducer(cycles) }
+    return allCycles.mapValues { (_, cycles) -> reducer(cycles, checkCancelled = checkCancelled) }
 }
 
 /**
@@ -98,9 +109,11 @@ private fun compoundCycle(
     duration: Int,
     redosingFrequencies: List<Int>,
     cutoff: Double,
-    tCmax: Double = 0.0
+    tCmax: Double = 0.0,
+    checkCancelled: () -> Unit = {},
 ): List<Double> {
     if (dose <= cutoff) return emptyList()
+    checkCancelled()
 
     // evaluate exponential decay until the released dose is below the cutoff
     val lastRelease: Int = ceil(tCmax + releaseInv(dose, cutoff, halfLife)).toInt()
@@ -108,18 +121,24 @@ private fun compoundCycle(
     if (lastRelease <= 0) return emptyList()
 
     // evaluate the values for one iteration and then reference them during shift and sum
-    val oneIter = List(lastRelease) { i -> release(dose, i, halfLife, tCmax) }
+    val oneIter = buildList(lastRelease) {
+        for (i in 0 until lastRelease) {
+            if (i and 1023 == 0) checkCancelled()
+            add(release(dose, i, halfLife, tCmax))
+        }
+    }
 
     val toReduce = buildList {
         val freqIter = redosingFrequencies.circularIterator()
         var timeAfterStart = 0
         while (timeAfterStart <= duration) {
+            checkCancelled()
             add(OffsetList(timeAfterStart, oneIter))
             timeAfterStart += freqIter.next()
         }
     }
 
-    return reducer(toReduce, toReduce.last().offset + lastRelease)
+    return reducer(toReduce, toReduce.last().offset + lastRelease, checkCancelled)
 }
 
 /** Evaluate mg_released in mg of a compound given dose, time after administration, and compound info.

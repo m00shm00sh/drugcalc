@@ -29,7 +29,12 @@ internal fun <T> List<T>.toOffsetList(offset: Int): OffsetList<T> = OffsetList(o
  * @param sizeHint size hint
  * @return appropriately reduced [values]
  */
-internal fun reducer(values: List<OffsetList<Double>>, sizeHint: Int = 0): List<Double> {
+internal fun reducer(
+    values: List<OffsetList<Double>>,
+    sizeHint: Int = 0,
+    checkCancelled: () -> Unit = {},
+): List<Double> {
+    checkCancelled()
     assert(
         { sizeHint == 0 || sizeHint == values.maxOf { it.offset + it.data.size } },
         { "sizeHint has unexpected size" }
@@ -37,7 +42,9 @@ internal fun reducer(values: List<OffsetList<Double>>, sizeHint: Int = 0): List<
     val maxLength = sizeHint.takeIf { it > 0 } ?: values.maxOf { it.offset + it.data.size }
     val outList = MutableList(maxLength) { 0.0 }
     for ((offset, data) in values) {
+        checkCancelled()
         for (i in data.indices) {
+            if (i and 1023 == 0) checkCancelled()
             outList[offset + i] += data[i]
         }
     }
