@@ -1,6 +1,7 @@
 package com.moshy.drugcalc.server.http
 
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
+import com.moshy.drugcalc.server.http.plugins.exceptionLogMessage
 import com.moshy.drugcalc.server.http.plugins.exceptionResponseText
 import com.moshy.drugcalc.server.http.util.postJson
 import com.moshy.drugcalc.server.http.util.withServer
@@ -58,6 +59,29 @@ internal class ExceptionRenderingTest {
         )
         assertTrue("SQL failed for secret_table" in debug)
         assertTrue("inner secret detail" in debug)
+    }
+
+    @Test
+    fun `debug log message preserves cause chain on one line-separated string`() {
+        val cause = IllegalStateException(
+            "bad request detail",
+            RuntimeException("middle failure", IllegalArgumentException("root cause")),
+        )
+
+        val basic = exceptionLogMessage(HttpStatusCode.BadRequest, cause, AppConfig.DevFlags())
+        assertEquals("400: caused by IllegalStateException: bad request detail", basic)
+
+        val full = exceptionLogMessage(
+            HttpStatusCode.BadRequest,
+            cause,
+            AppConfig.DevFlags(dumpCausesToLog = true),
+        )
+        assertEquals(
+            "400: caused by IllegalStateException: bad request detail" +
+                "\n\tcaused by RuntimeException: middle failure" +
+                "\n\tcaused by IllegalArgumentException: root cause",
+            full,
+        )
     }
 
     @Test
