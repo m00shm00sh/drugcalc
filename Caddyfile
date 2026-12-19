@@ -16,6 +16,18 @@
 {$DRUGCALC_DOMAIN:localhost} {
 	encode zstd gzip
 
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Inline scripts/styles and Google Fonts are required by the generated OpenAPI docs;
+		# blob:/data: and worker support cover the React client's Plotly rendering.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
 	# Caddy adds X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host.
+	# Keep the backend loopback-only so clients cannot spoof these headers.
 	reverse_proxy {$DRUGCALC_UPSTREAM:127.0.0.1:8080}
 }
