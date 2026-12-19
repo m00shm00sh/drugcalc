@@ -111,9 +111,9 @@ Available metrics include:
 
 ## Pagination
 The list endpoints (`GET /api/data/compounds`, `/api/data/compounds/{compound}` for variants,
-`GET /api/data/blends`, and `GET /api/data/frequencies`) are paginated. Use `_from` (last item of
+`GET /api/data/blends`, and `GET /api/data/frequencies`) are paginated. Use `from` (last item of
 the previous page) and `limit` (page size; defaults to 20, clamped to the configured maximum). When
-`_from` is omitted, paging starts at the first item; limits are validated even without `_from`.
+`from` is omitted, paging starts at the first item; limits are validated even without `from`.
 
 - `http.limits.maxPageSize` / `MAX_PAGE_SIZE` sets the effective maximum page size (default 1000).
   Requests with `limit` outside `1..maxPageSize` return `400 Bad Request`.
@@ -124,7 +124,7 @@ the previous page) and `limit` (page size; defaults to 20, clamped to the config
   for unauthenticated and non-admin users (they receive normal paginated behavior), and unauthorized
   attempts are logged and counted in the `drugcalc_pagination_nopage_unauthorized_total` metric tagged
   by `principal` (`anonymous` or `non_admin`). Admin bypasses are counted in
-  `drugcalc_pagination_nopage_allowed_total`. `_from` and `limit` are ignored when `nopage` is
+  `drugcalc_pagination_nopage_allowed_total`. `from` and `limit` are ignored when `nopage` is
   active for an admin.
 
 ## Building
