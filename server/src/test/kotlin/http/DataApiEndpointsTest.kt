@@ -19,6 +19,8 @@ import com.moshy.drugcalc.types.calccommand.TransformerInfo
 import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
 // unstarred import so it takes precedence for assert(DoesNotThrow|Throws)
@@ -164,36 +166,104 @@ internal class DataApiEndpointsTest {
     }
 
     @Test
-    fun `pagination respects maxPageSize and supports nopage`() = withServer(
-        RO_ALL,
-        limits = defaultTestLimits().copy(maxPageSize = 2),
-    ) {
-        val expected = DataControllerTestSupport.expectedCompoundNames
-        val firstPage = expected.take(2)
+    fun `pagination respects maxPageSize and nopage is silently ignored unless admin`() {
+        val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+        withServer(
+            RO_ALL,
+            users,
+            jwtConfig,
+            limits = defaultTestLimits().copy(maxPageSize = 2),
+            meterRegistry = registry,
+        ) {
+            initializeJwts()
+            val expected = DataControllerTestSupport.expectedCompoundNames
+            val firstPage = expected.take(2)
 
-        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds") {
-            assertEquals(firstPage, this)
-        }
-        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds?limit=1") {
-            assertEquals(expected.take(1), this)
-        }
-        for (badLimit in listOf("0", "-1", "3")) {
+            testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds") {
+                assertEquals(firstPage, this)
+            }
+            testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds?limit=1") {
+                assertEquals(expected.take(1), this)
+            }
+            for (badLimit in listOf("0", "-1", "3")) {
+                testEndpoint<Unit, Unit>(
+                    Method.GetJson,
+                    "/api/data/compounds?limit=$badLimit",
+                    responseCode = HttpStatusCode.BadRequest,
+                    message = "GET /api/data/compounds with limit=$badLimit",
+                )
+            }
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/compounds?nopage=true",
+                { bearerAuth(adminJwt) },
+            ) {
+                assertEquals(expected, this)
+            }
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/compounds?nopage=1&limit=999",
+                { bearerAuth(adminJwt) },
+            ) {
+                assertEquals(expected, this)
+            }
+            // non-admin and anonymous requests see normal pagination (nopage is invisible)
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/compounds?nopage=true",
+            ) {
+                assertEquals(firstPage, this)
+            }
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/compounds?nopage=true",
+                { bearerAuth(userJwt) },
+            ) {
+                assertEquals(firstPage, this)
+            }
+            // ignored nopage means limit is still validated for non-admin
             testEndpoint<Unit, Unit>(
                 Method.GetJson,
-                "/api/data/compounds?limit=$badLimit",
+                "/api/data/compounds?nopage=true&limit=3",
+                { bearerAuth(userJwt) },
                 responseCode = HttpStatusCode.BadRequest,
-                message = "GET /api/data/compounds with limit=$badLimit",
             )
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/compounds/testosterone?nopage=true",
+                { bearerAuth(adminJwt) },
+            ) {
+                assertFalse(isEmpty())
+            }
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/blends?nopage=true",
+                { bearerAuth(adminJwt) },
+            ) {
+                assertFalse(isEmpty())
+            }
+            testEndpoint<Unit, List<CompoundBase>>(
+                Method.GetJson,
+                "/api/data/frequencies?nopage=true",
+                { bearerAuth(adminJwt) },
+            ) {
+                assertFalse(isEmpty())
+            }
         }
-        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds?nopage=true") {
-            assertEquals(expected, this)
-        }
-        testEndpoint<Unit, List<CompoundBase>>(
-            Method.GetJson,
-            "/api/data/compounds?nopage=1&limit=999",
-        ) {
-            assertEquals(expected, this)
-        }
+        assertEquals(
+            1.0,
+            registry.get("drugcalc.pagination.nopage_unauthorized")
+                .tags("principal", "anonymous").counter().count(),
+        )
+        assertEquals(
+            2.0,
+            registry.get("drugcalc.pagination.nopage_unauthorized")
+                .tags("principal", "non_admin").counter().count(),
+        )
+        assertEquals(
+            5.0,
+            registry.get("drugcalc.pagination.nopage_allowed").counter().count(),
+        )
     }
 
     /*
