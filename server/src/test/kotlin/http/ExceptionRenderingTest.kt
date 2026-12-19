@@ -39,20 +39,20 @@ internal class ExceptionRenderingTest {
             "SQL failed for secret_table: password mismatch",
             RuntimeException("inner secret detail"),
         )
-        val generic = exceptionResponseText(500, cause, AppConfig.DevFlags())
+        val generic = exceptionResponseText(HttpStatusCode.InternalServerError, cause, AppConfig.DevFlags())
         assertEquals("500: internal server error", generic)
         assertFalse("secret_table" in generic)
         assertFalse("inner secret detail" in generic)
 
         val logOnly = exceptionResponseText(
-            500,
+            HttpStatusCode.InternalServerError,
             cause,
             AppConfig.DevFlags(dumpCausesToLog = true),
         )
         assertEquals("500: internal server error", logOnly)
 
         val debug = exceptionResponseText(
-            500,
+            HttpStatusCode.InternalServerError,
             cause,
             AppConfig.DevFlags(sendStackTrace = true),
         )

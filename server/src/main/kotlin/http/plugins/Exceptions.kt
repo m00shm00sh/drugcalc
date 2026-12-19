@@ -29,59 +29,65 @@ internal fun Application.configureExceptions() {
                 is JsonConvertException,
                 is UnsupportedOperationException,
                 is IllegalArgumentException -> {
-                    logger.debug("400: {}", cause.message)
+                    val status = HttpStatusCode.BadRequest
+                    logger.debug("{}: {}", status.value, cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
 
                     call.respondText(
-                        text = exceptionResponseText(400, cause, flags, causes),
-                        status = HttpStatusCode.BadRequest,
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
 
                 is PayloadTooLargeException -> {
-                    logger.debug("413: {}", cause.message)
+                    val status = HttpStatusCode.PayloadTooLarge
+                    logger.debug("{}: {}", status.value, cause.message)
                     call.respondText(
-                        text = exceptionResponseText(413, cause, flags, causes),
-                        status = HttpStatusCode.PayloadTooLarge,
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
 
                 is NoSuchElementException -> {
-                    logger.debug("404: {}", cause.message)
+                    val status = HttpStatusCode.NotFound
+                    logger.debug("{}: {}", status.value, cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
                     call.respondText(
-                        text = exceptionResponseText(404, cause, flags, causes),
-                        status = HttpStatusCode.NotFound,
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
 
                 is AccessException -> {
-                    logger.debug("403: {}", cause.message)
+                    val status = HttpStatusCode.Forbidden
+                    logger.debug("{}: {}", status.value, cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
                     call.respondText(
-                        text = exceptionResponseText(403, cause, flags, causes),
-                        status = HttpStatusCode.Forbidden,
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
 
                 is AuthenticationFailure -> {
-                    logger.debug("401: {}", cause.message)
+                    val status = HttpStatusCode.Unauthorized
+                    logger.debug("{}: {}", status.value, cause.message)
                     if (flags.dumpCausesToLog)
                         causes.forEach { logger.debug("{}", it) }
                     call.respondText(
-                        text = exceptionResponseText(401, cause, flags, causes),
-                        status = HttpStatusCode.Unauthorized,
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
 
                 else -> {
+                    val status = HttpStatusCode.InternalServerError
                     logger.error("Caught unexpected exception", cause)
                     call.respondText(
-                        text = exceptionResponseText(500, cause, flags, causes),
-                        status = HttpStatusCode.InternalServerError,
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
             }
@@ -91,26 +97,27 @@ internal fun Application.configureExceptions() {
 
 internal class AuthenticationFailure(s: String = ""): RuntimeException(s)
 
-private fun genericErrorMessage(rc: Int): String = when (rc) {
-    400 -> "bad request"
-    401 -> "unauthorized"
-    403 -> "forbidden"
-    404 -> "not found"
-    413 -> "payload too large"
-    else -> "internal server error"
-}
+private fun genericErrorMessage(rc: HttpStatusCode): String =
+    when (rc) {
+        HttpStatusCode.BadRequest -> "bad request"
+        HttpStatusCode.Unauthorized -> "unauthorized"
+        HttpStatusCode.Forbidden -> "forbidden"
+        HttpStatusCode.NotFound -> "not found"
+        HttpStatusCode.PayloadTooLarge -> "payload too large"
+        else -> "internal server error"
+    }
 
 /** Builds the response body for an error, exposing details only when [AppConfig.DevFlags.sendStackTrace] is set. */
 internal fun exceptionResponseText(
-    rc: Int,
+    rc: HttpStatusCode,
     cause: Throwable,
     flags: AppConfig.DevFlags,
     causes: List<String> = if (flags.sendStackTrace) getCauses(cause) else emptyList(),
 ): String =
     if (!flags.sendStackTrace) {
-        "$rc: ${genericErrorMessage(rc)}"
+        "${rc.value}: ${genericErrorMessage(rc)}"
     } else buildString {
-        append(rc)
+        append(rc.value)
         append(": ")
         appendLine(cause.message)
         causes.forEach(::appendLine)
