@@ -11,6 +11,8 @@ import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /** install: [StatusPages] */
 internal fun Application.configureExceptions() {
@@ -24,60 +26,62 @@ internal fun Application.configureExceptions() {
                 else
                     emptyList()
 
-            fun exMsg(rc: Int): String = buildString {
-                append(rc)
-                append(": ")
-                appendLine(cause.message)
-                if (flags.sendStackTrace)
-                    causes.forEach(::appendLine)
-            }
-
             when (cause) {
                 is BadRequestException,
                 is JsonConvertException,
                 is UnsupportedOperationException,
                 is IllegalArgumentException -> {
-                    logger.debug("400: {}", cause.message)
-                    if (flags.dumpCausesToLog)
-                        causes.forEach { logger.debug("{}", it) }
+                    val status = HttpStatusCode.BadRequest
+                    logger.debug(exceptionLogMessage(status, cause, flags))
 
-                    call.respondText(text = exMsg(400), status = HttpStatusCode.BadRequest)
+                    call.respondText(
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
+                    )
                 }
 
                 is PayloadTooLargeException -> {
-                    logger.debug("413: {}", cause.message)
+                    val status = HttpStatusCode.PayloadTooLarge
+                    logger.debug(exceptionLogMessage(status, cause, flags))
                     call.respondText(
-                        text = exMsg(413),
-                        status = HttpStatusCode.PayloadTooLarge
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
 
                 is NoSuchElementException -> {
-                    logger.debug("404: {}", cause.message)
-                    if (flags.dumpCausesToLog)
-                        causes.forEach { logger.debug("{}", it) }
-                    call.respondText(text = exMsg(404), status = HttpStatusCode.NotFound)
+                    val status = HttpStatusCode.NotFound
+                    logger.debug(exceptionLogMessage(status, cause, flags))
+                    call.respondText(
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
+                    )
                 }
 
                 is AccessException -> {
-                    logger.debug("403: {}", cause.message)
-                    if (flags.dumpCausesToLog)
-                        causes.forEach { logger.debug("{}", it) }
-                    call.respondText(text = exMsg(403), status = HttpStatusCode.Forbidden)
+                    val status = HttpStatusCode.Forbidden
+                    logger.debug(exceptionLogMessage(status, cause, flags))
+                    call.respondText(
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
+                    )
                 }
 
                 is AuthenticationFailure -> {
-                    logger.debug("401: {}", cause.message)
-                    if (flags.dumpCausesToLog)
-                        causes.forEach { logger.debug("{}", it) }
-                    call.respondText(text = exMsg(401), status = HttpStatusCode.Unauthorized)
+                    val status = HttpStatusCode.Unauthorized
+                    logger.debug(exceptionLogMessage(status, cause, flags))
+                    call.respondText(
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
+                    )
                 }
 
                 else -> {
+                    val status = HttpStatusCode.InternalServerError
                     logger.error("Caught unexpected exception", cause)
                     call.respondText(
-                        text = exMsg(500),
-                        status = HttpStatusCode.InternalServerError
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
                     )
                 }
             }
@@ -87,11 +91,68 @@ internal fun Application.configureExceptions() {
 
 internal class AuthenticationFailure(s: String = ""): RuntimeException(s)
 
+private fun genericErrorMessage(rc: HttpStatusCode): String =
+    when (rc) {
+        HttpStatusCode.BadRequest -> "bad request"
+        HttpStatusCode.Unauthorized -> "unauthorized"
+        HttpStatusCode.Forbidden -> "forbidden"
+        HttpStatusCode.NotFound -> "not found"
+        HttpStatusCode.PayloadTooLarge -> "payload too large"
+        else -> "internal server error"
+    }
+
+/** Formats a single debug log line including the unwound cause chain when [AppConfig.DevFlags.dumpCausesToLog] is set. */
+internal fun exceptionLogMessage(
+    rc: HttpStatusCode,
+    cause: Throwable,
+    flags: AppConfig.DevFlags,
+): String = buildString {
+    append(rc.value)
+    append(": caused by ")
+    append(cause.describe())
+    if (flags.dumpCausesToLog) {
+        val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+        seen.add(cause)
+        var ex = cause.cause
+        while (ex != null && seen.add(ex)) {
+            append("\n\tcaused by ")
+            append(ex.describe())
+            ex = ex.cause
+        }
+    }
+}
+
+private fun Throwable.describe(): String {
+    val typeName = javaClass.simpleName.ifEmpty { javaClass.name }
+    val detail = message
+    return buildString {
+        append(typeName)
+        detail?.let { append(": ").append(it) }
+    }
+}
+
+/** Builds the response body for an error, exposing details only when [AppConfig.DevFlags.sendStackTrace] is set. */
+internal fun exceptionResponseText(
+    rc: HttpStatusCode,
+    cause: Throwable,
+    flags: AppConfig.DevFlags,
+    causes: List<String> = if (flags.sendStackTrace) getCauses(cause) else emptyList(),
+): String =
+    if (!flags.sendStackTrace) {
+        "${rc.value}: ${genericErrorMessage(rc)}"
+    } else buildString {
+        append(rc.value)
+        append(": ")
+        appendLine(cause.message)
+        causes.forEach(::appendLine)
+    }
 
 // Throwable.stackTraceToString() gives a full stack trace, which is uselessly noisy in a coroutine environment
 private fun getCauses(exc: Throwable): List<String> = buildList {
+    val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    seen.add(exc)
     var ex = exc.cause
-    while (ex != null && ex != ex.cause) {
+    while (ex != null && seen.add(ex)) {
         add("-> ${ex::class}")
         add("   message ${ex.message}")
         ex = ex.cause
