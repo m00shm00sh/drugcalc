@@ -74,19 +74,16 @@ internal class DataRoute {
 
     /**
      * Paginated variant of [Compounds] used only by the GET endpoint that lists compound names.
-     * Keeping pagination on a dedicated resource prevents `_from`/`limit` from being exposed on
+     * Keeping pagination on a dedicated resource prevents `from`/`limit` from being exposed on
      * every nested data route.
      */
     @Resource("compounds")
     internal class CompoundsList(
         val parent: DataRoute,
-        val _from: UrlString? = null,
+        val from: CompoundBase? = null,
         val limit: Int? = null,
         val nopage: String? = null,
-    ) {
-        val from: CompoundBase?
-            get() = _from?.value?.let(::CompoundBase)
-    }
+    )
 
     /**
      * Paginated variant of [Compounds.Name] used only by the GET endpoint that lists variants.
@@ -95,15 +92,12 @@ internal class DataRoute {
     internal class CompoundVariantsList(
         val parent: Compounds,
         val _compound: UrlString,
-        val _from: UrlString? = null,
+        val from: String? = null,
         val limit: Int? = null,
         val nopage: String? = null,
     ) {
         val compound: CompoundBase
             get() = CompoundBase(_compound.value)
-
-        val from: String?
-            get() = _from?.value
     }
 
     @Resource("blends")
@@ -119,13 +113,10 @@ internal class DataRoute {
     @Resource("blends")
     internal class BlendsList(
         val parent: DataRoute,
-        val _from: UrlString? = null,
+        val from: BlendName? = null,
         val limit: Int? = null,
         val nopage: String? = null,
-    ) {
-        val from: BlendName?
-            get() = _from?.value?.let(::BlendName)
-    }
+    )
 
     @Resource("frequencies")
     internal class Frequencies(val parent: DataRoute) {
@@ -140,13 +131,10 @@ internal class DataRoute {
     @Resource("frequencies")
     internal class FrequenciesList(
         val parent: DataRoute,
-        val _from: UrlString? = null,
+        val from: FrequencyName? = null,
         val limit: Int? = null,
         val nopage: String? = null,
-    ) {
-        val from: FrequencyName?
-            get() = _from?.value?.let(::FrequencyName)
-    }
+    )
 
     @Resource("frequencies.w")
     internal class FrequenciesWithWeights(val parent: DataRoute)

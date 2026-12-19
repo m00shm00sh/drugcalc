@@ -152,14 +152,14 @@ internal class DataApiEndpointsTest {
         for (limit in listOf("0", "-1", "1001")) {
             testEndpoint<Unit, Unit>(
                 Method.GetJson,
-                "/api/data/compounds?_from=anavar&limit=$limit",
+                "/api/data/compounds?from=anavar&limit=$limit",
                 responseCode = HttpStatusCode.BadRequest,
                 message = "GET /api/data/compounds with limit=$limit",
             )
         }
         testEndpoint<Unit, List<CompoundBase>>(
             Method.GetJson,
-            "/api/data/compounds?_from=anavar&limit=1",
+            "/api/data/compounds?from=anavar&limit=1",
         ) {
             assertTrue(isNotEmpty())
         }
