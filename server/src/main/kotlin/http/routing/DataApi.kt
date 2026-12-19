@@ -5,6 +5,7 @@ import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.drugcalc.calc.datacontroller.DataController
 import com.moshy.drugcalc.calc.datacontroller.DataController.Companion.DONT_EXPAND_BLEND_COMPOUNDS
 import com.moshy.drugcalc.server.http.plugins.authenticatedAsAdmin
+import com.moshy.drugcalc.server.http.plugins.requireAdminWhen
 import com.moshy.drugcalc.common.oneOf
 import com.moshy.ProxyMap
 import com.moshy.drugcalc.common.toTruthy
@@ -15,6 +16,7 @@ import com.moshy.drugcalc.server.util.AccessException
 import com.moshy.drugcalc.server.util.AppConfig
 import com.moshy.drugcalc.types.calccommand.TransformerInfo
 import io.ktor.resources.*
+import io.ktor.server.auth.authenticate
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.routing.*
 import kotlin.time.Duration
@@ -151,15 +153,19 @@ internal fun Route.configureDataRoutes() {
         }
     }
 
-    get<DataRoute.CompoundsList, List<CompoundBase>> { params ->
-        val pagination = paginationSpecifier(
-            params.from,
-            params.limit,
-            limits.maxPageSize,
-            params.nopage.toTruthy(),
-        )
-        val names = dataController.getCompoundNames(pagination)
-        names.list
+    authenticate(optional = true) {
+        get<DataRoute.CompoundsList, List<CompoundBase>> { params ->
+            val noPage = params.nopage.toTruthy()
+            call.requireAdminWhen(noPage)
+            val pagination = paginationSpecifier(
+                params.from,
+                params.limit,
+                limits.maxPageSize,
+                noPage,
+            )
+            val names = dataController.getCompoundNames(pagination)
+            names.list
+        }
     }
     authenticatedAsAdmin {
         post<DataRoute.Compounds, Map<CompoundName, CompoundInfo>, Unit> { _, insertMap ->
@@ -178,15 +184,19 @@ internal fun Route.configureDataRoutes() {
             }
         }
     }
-    get<DataRoute.CompoundVariantsList, List<String>> { params ->
-        val pagination = paginationSpecifier(
-            params.from,
-            params.limit,
-            limits.maxPageSize,
-            params.nopage.toTruthy(),
-        )
-        val names = dataController.getVariantsForCompound(params.compound, pagination)
-        names.list
+    authenticate(optional = true) {
+        get<DataRoute.CompoundVariantsList, List<String>> { params ->
+            val noPage = params.nopage.toTruthy()
+            call.requireAdminWhen(noPage)
+            val pagination = paginationSpecifier(
+                params.from,
+                params.limit,
+                limits.maxPageSize,
+                noPage,
+            )
+            val names = dataController.getVariantsForCompound(params.compound, pagination)
+            names.list
+        }
     }
     authenticatedAsAdmin {
         post<DataRoute.Compounds.Name, Map<String, CompoundInfo>, Unit> { params, insertMap ->
@@ -233,15 +243,19 @@ internal fun Route.configureDataRoutes() {
         }
     }
 
-    get<DataRoute.BlendsList, List<BlendName>> { params ->
-        val pagination = paginationSpecifier(
-            params.from,
-            params.limit,
-            limits.maxPageSize,
-            params.nopage.toTruthy(),
-        )
-        val names = dataController.getBlendNames(pagination)
-        names.list
+    authenticate(optional = true) {
+        get<DataRoute.BlendsList, List<BlendName>> { params ->
+            val noPage = params.nopage.toTruthy()
+            call.requireAdminWhen(noPage)
+            val pagination = paginationSpecifier(
+                params.from,
+                params.limit,
+                limits.maxPageSize,
+                noPage,
+            )
+            val names = dataController.getBlendNames(pagination)
+            names.list
+        }
     }
     authenticatedAsAdmin {
         post<DataRoute.Blends, Map<BlendName, BlendValue>, Unit> { _, insertMap ->
@@ -278,15 +292,19 @@ internal fun Route.configureDataRoutes() {
             }
         }
     }
-    get<DataRoute.FrequenciesList, List<FrequencyName>> { route ->
-        val pagination = paginationSpecifier(
-            route.from,
-            route.limit,
-            limits.maxPageSize,
-            route.nopage.toTruthy(),
-        )
-        val names = dataController.getFrequencyNames(pagination)
-        names.list
+    authenticate(optional = true) {
+        get<DataRoute.FrequenciesList, List<FrequencyName>> { route ->
+            val noPage = route.nopage.toTruthy()
+            call.requireAdminWhen(noPage)
+            val pagination = paginationSpecifier(
+                route.from,
+                route.limit,
+                limits.maxPageSize,
+                noPage,
+            )
+            val names = dataController.getFrequencyNames(pagination)
+            names.list
+        }
     }
     authenticatedAsAdmin {
         post<DataRoute.Frequencies, Map<FrequencyName, FrequencyValue>, Unit> { _, insertMap ->

@@ -147,10 +147,13 @@ internal class DataApiEndpointsTest {
     }
 
     @Test
-    fun `pagination respects maxPageSize and supports nopage`() = withServer(
+    fun `pagination respects maxPageSize and supports admin-only nopage`() = withServer(
         RO_ALL,
+        users,
+        jwtConfig,
         limits = defaultTestLimits().copy(maxPageSize = 2),
     ) {
+        initializeJwts()
         val expected = DataControllerTestSupport.expectedCompoundNames
         val firstPage = expected.take(2)
 
@@ -168,14 +171,51 @@ internal class DataApiEndpointsTest {
                 message = "GET /api/data/compounds with limit=$badLimit",
             )
         }
-        testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds?nopage=true") {
+        testEndpoint<Unit, List<CompoundBase>>(
+            Method.GetJson,
+            "/api/data/compounds?nopage=true",
+            { bearerAuth(adminJwt) },
+        ) {
             assertEquals(expected, this)
         }
         testEndpoint<Unit, List<CompoundBase>>(
             Method.GetJson,
             "/api/data/compounds?nopage=1&limit=999",
+            { bearerAuth(adminJwt) },
         ) {
             assertEquals(expected, this)
+        }
+        testEndpoint<Unit, Unit>(
+            Method.GetJson,
+            "/api/data/compounds?nopage=true",
+            responseCode = HttpStatusCode.Unauthorized,
+        )
+        testEndpoint<Unit, Unit>(
+            Method.GetJson,
+            "/api/data/compounds?nopage=true",
+            { bearerAuth(userJwt) },
+            responseCode = HttpStatusCode.Forbidden,
+        )
+        testEndpoint<Unit, List<CompoundBase>>(
+            Method.GetJson,
+            "/api/data/compounds/testosterone?nopage=true",
+            { bearerAuth(adminJwt) },
+        ) {
+            assertFalse(isEmpty())
+        }
+        testEndpoint<Unit, List<CompoundBase>>(
+            Method.GetJson,
+            "/api/data/blends?nopage=true",
+            { bearerAuth(adminJwt) },
+        ) {
+            assertFalse(isEmpty())
+        }
+        testEndpoint<Unit, List<CompoundBase>>(
+            Method.GetJson,
+            "/api/data/frequencies?nopage=true",
+            { bearerAuth(adminJwt) },
+        ) {
+            assertFalse(isEmpty())
         }
     }
 

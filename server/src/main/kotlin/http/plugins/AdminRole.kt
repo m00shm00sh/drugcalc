@@ -1,6 +1,7 @@
 package com.moshy.drugcalc.server.http.plugins
 
 import com.moshy.drugcalc.server.http.JwtService
+import com.moshy.drugcalc.server.util.AccessException
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
@@ -31,3 +32,19 @@ internal fun Route.authenticatedAsAdmin(
             build()
         }
     )
+
+
+/** Require an authenticated admin principal when [condition] is true on an optionally authenticated route. */
+internal fun ApplicationCall.requireAdminWhen(condition: Boolean) {
+    if (!condition)
+        return
+    when (JwtService.getIsAdmin(this)) {
+        true -> {}
+        false -> throw AccessException("admin role required")
+        null -> {
+            if (JwtService.getUser(this) == null)
+                throw AuthenticationFailure("authentication required")
+            throw AccessException("admin role required")
+        }
+    }
+}
