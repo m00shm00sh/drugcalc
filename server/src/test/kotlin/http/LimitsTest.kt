@@ -3,6 +3,7 @@ package com.moshy.drugcalc.server.http
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
 import com.moshy.drugcalc.server.http.util.Method
 import com.moshy.drugcalc.server.http.util.defaultTestLimits
+import com.moshy.drugcalc.server.http.util.postJson
 import com.moshy.drugcalc.server.http.util.testEndpoint
 import com.moshy.drugcalc.server.http.util.withServer
 import com.moshy.drugcalc.server.util.AppConfig
@@ -72,6 +73,24 @@ internal class LimitsTest {
         assertEquals(HttpStatusCode.TooManyRequests, get("/api/data/blends").status)
         // heartbeat still works after both buckets are exhausted
         assertEquals(HttpStatusCode.OK, get("/api").status)
+    }
+
+    @Test
+    fun testLoginRateLimit() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            loginRateLimit = rateLimit(2),
+        ),
+    ) {
+        postJson("/api/login") {
+            setBody(UserRequest("missing", "wrong"))
+        }.let { assertEquals(HttpStatusCode.Unauthorized, it.status) }
+        postJson("/api/login") {
+            setBody(UserRequest("missing", "wrong"))
+        }.let { assertEquals(HttpStatusCode.Unauthorized, it.status) }
+        postJson("/api/login") {
+            setBody(UserRequest("missing", "wrong"))
+        }.let { assertEquals(HttpStatusCode.TooManyRequests, it.status) }
     }
 
     @Test

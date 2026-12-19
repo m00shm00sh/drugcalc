@@ -13,6 +13,9 @@ import io.ktor.server.request.path
 /** Provider name for the shared, server-wide limit applied in [configureApiRoutes]. */
 internal val GLOBAL_RATE_LIMIT = RateLimitName("AppThroughputRateLimiter")
 
+/** Provider name for the dedicated per-client login endpoint limit. */
+internal val LOGIN_RATE_LIMIT = RateLimitName("LoginRateLimiter")
+
 /** install: [RequestBodyLimit], [RateLimit] */
 internal fun Application.configureLimits() {
     val limits: AppConfig.Http.Limits by dependencies
@@ -45,6 +48,13 @@ internal fun Application.configureLimits() {
             rateLimiter(
                 limit = limits.globalRateLimit.num,
                 refillPeriod = limits.globalRateLimit.time,
+            )
+        }
+        register(LOGIN_RATE_LIMIT) {
+            requestKey { call -> call.request.origin.remoteAddress }
+            rateLimiter(
+                limit = limits.loginRateLimit.num,
+                refillPeriod = limits.loginRateLimit.time,
             )
         }
     }
