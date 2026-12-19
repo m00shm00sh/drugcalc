@@ -105,8 +105,8 @@ Available metrics include:
 - HikariCP connection pool gauges and acquisition/usage timers (`hikaricp_*`)
 - Caffeine/Aedile cache statistics for the data controller caches (`cache_*`, tagged with `cache`)
 - Application metrics: `drugcalc_calc_evaluate_seconds`, `drugcalc_calc_cycles_total`,
-  `drugcalc_auth_login_total`, `drugcalc_data_mutation_seconds`, and
-  `drugcalc_db_operation_seconds`
+  `drugcalc_auth_login_total`, `drugcalc_data_mutation_seconds`,
+  `drugcalc_pagination_nopage_unauthorized_total`, and `drugcalc_db_operation_seconds`
 
 ## Pagination
 The list endpoints (`GET /api/data/compounds`, `/api/data/compounds/{compound}` for variants,
@@ -119,9 +119,11 @@ the previous page) and `limit` (page size; defaults to 20, clamped to the config
 - The absolute hard ceiling is `PaginationSpecifier.MAX_LIMIT = 10_000`. Startup fails if
   `maxPageSize` is non-positive or exceeds this ceiling.
 - Administrators may pass `nopage` with a truthy value (`true`, `y`, `yes`, or `1`) to disable
-  pagination entirely and return the full list, for example `?nopage=true`. Non-admin users receive
-  `403 Forbidden` and unauthenticated requests receive `401 Unauthorized` when `nopage` is truthy;
-  `_from` and `limit` are ignored when `nopage` is active.
+  pagination entirely and return the full list, for example `?nopage=true`. The parameter is ignored
+  for unauthenticated and non-admin users (they receive normal paginated behavior), and unauthorized
+  attempts are logged and counted in the `drugcalc_pagination_nopage_unauthorized_total` metric tagged
+  by `principal` (`anonymous` or `non_admin`). `_from` and `limit` are ignored when `nopage` is
+  active for an admin.
 
 ## Building
 Gradle is configured with the following tasks:
