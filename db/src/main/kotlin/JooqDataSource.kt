@@ -53,18 +53,8 @@ internal class JooqDataSource(
                 { (c) -> CompoundBase(c) }
         }
 
-    override suspend fun getVariantsForCompound(forName: CompoundBase): ListAsSortedSet<String>? =
-        aJooq.op("getVariantsForCompound") {
-            val names = getNames(
-                COMPOUNDS, COMPOUNDS.NAME.eq(forName.value),
-                COMPOUNDS.VARIANT
-            ) { (v) -> v }
-            when {
-                names.isEmpty() -> null
-                names == listOf("") -> emptyList<String>().assertIsSortedSet()
-                else -> names
-            }
-        }
+    override suspend fun getVariantsForCompounds(forNames: Collection<CompoundBase>): Map<CompoundBase, ListAsSortedSet<String>> =
+        aJooq.op("getVariantsForCompounds") { getVariantsForCompounds(forNames) }
 
     override suspend fun getCompounds(names: Collection<CompoundName>): Map<CompoundName, CompoundInfo> =
         aJooq.op("getCompounds") { getCompounds(names) }
