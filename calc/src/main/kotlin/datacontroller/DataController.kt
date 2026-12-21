@@ -86,15 +86,10 @@ class DataController(
                     .buildCopy { addAll(cVariantsToModify.keys) }
                     .let { put(Unit, it) }
             }
-            compoundVariantsSearchCache.apply {
-                getAll(cVariantsToModify.keys)
-                    .mapValues { (k, v) ->
-                        v.buildCopy { addAll(cVariantsToModify[k]!!) }
-                    }
-                    .let {
-                        for ((k, v) in it)
-                            put(k, v)
-                    }
+            val variants = getVariantsForCompounds(cVariantsToModify.keys)
+            for ((k, v) in variants) {
+                val newV = v.buildCopy { addAll(cVariantsToModify[k]!!) }
+                compoundVariantsSearchCache.put(k, newV)
             }
         } else {
             val toInvalidate = buildList {

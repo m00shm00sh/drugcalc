@@ -413,6 +413,66 @@ internal class DataControllerTest {
     }
 
     @Test
+    fun `putEntries batches variant cache updates for multiple compounds`() = runTest {
+        val baseSource = getTestingDataSource()
+        populateDatabase(baseSource)
+        val source = CountingVariantSource(baseSource)
+        val controller = DataController(DataController.Config(), source)
+        val info = CompoundInfo(1.toDuration(DurationUnit.DAYS))
+        val compounds = mapOf(
+            CompoundName(CompoundBase("testosterone"), "new-variant") to info,
+            CompoundName(CompoundBase("new-a")) to info,
+            CompoundName(CompoundBase("new-b")) to info,
+        )
+
+        assertTrue(controller.putEntries(Data(compounds = compounds)))
+
+        assertEquals(2, source.bulkCalls)
+        assertEquals(
+            listOf(
+                setOf(
+                    CompoundBase("testosterone"),
+                    CompoundBase("new-a"),
+                    CompoundBase("new-b"),
+                ),
+                setOf(
+                    CompoundBase("new-a"),
+                    CompoundBase("new-b"),
+                ),
+            ),
+            source.requestedBatches,
+        )
+        val variants = controller.getVariantsForCompound(CompoundBase("testosterone"))
+        assertTrue("enanthate" in variants)
+        assertTrue("new-variant" in variants)
+        assertTrue(controller.getVariantsForCompound(CompoundBase("new-a")).isEmpty())
+        assertTrue(controller.getVariantsForCompound(CompoundBase("new-b")).isEmpty())
+        assertEquals(2, source.bulkCalls)
+    }
+
+    @Test
+    fun `removeEntries and clearEntries do not query variant source`() = runTest {
+        val baseSource = getTestingDataSource()
+        populateDatabase(baseSource)
+        val source = CountingVariantSource(baseSource)
+        val controller = DataController(DataController.Config(allowDbClear = true), source)
+        val testosterone = CompoundBase("testosterone")
+
+        assertTrue("enanthate" in controller.getVariantsForCompound(testosterone))
+        assertEquals(1, source.bulkCalls)
+
+        assertTrue(controller.removeEntries(
+            cNames = setOf(CompoundName(CompoundBase("testosterone"), "enanthate"))
+        ))
+        assertEquals(1, source.bulkCalls)
+        assertFalse("enanthate" in controller.getVariantsForCompound(testosterone))
+        assertEquals(1, source.bulkCalls)
+
+        assertTrue(controller.clearEntries())
+        assertEquals(1, source.bulkCalls)
+    }
+
+    @Test
     fun `validate compounds consistency`() = runTestWithTempController(RO_ALL) {
         val t = 1.toDuration(DurationUnit.DAYS)
         val c1 = mapOf(
