@@ -1,8 +1,39 @@
 package com.moshy.drugcalc.db.jooq
 
+import com.moshy.containers.ListAsSortedSet
+import com.moshy.containers.assertIsSortedSet
 import com.moshy.drugcalc.db.generated.tables.Compounds.Companion.COMPOUNDS
 import com.moshy.drugcalc.types.dataentry.*
 import org.jooq.impl.DSL.row
+
+internal suspend fun AsyncJooq.getVariantsForCompounds(
+    names: Collection<CompoundBase>
+): Map<CompoundBase, ListAsSortedSet<String>> =
+    if (names.isEmpty()) {
+        emptyMap()
+    } else {
+        dsl {
+            select(COMPOUNDS.NAME, COMPOUNDS.VARIANT)
+                .from(COMPOUNDS)
+                .where(COMPOUNDS.NAME.`in`(names.map { it.value }))
+                .orderBy(COMPOUNDS.NAME, COMPOUNDS.VARIANT)
+        }.run {
+            buildMap<CompoundBase, MutableList<String>> {
+                suspendedBlockingFetch {
+                    forEachLazy { (name, variant) ->
+                        requireNotNull(name) { "null compound" }
+                        requireNotNull(variant) { "null variant" }
+                        getOrPut(CompoundBase(name)) { mutableListOf() }.add(variant)
+                    }
+                }
+            }.mapValues { (_, variants) ->
+                when (variants) {
+                    listOf("") -> emptyList<String>().assertIsSortedSet()
+                    else -> variants.assertIsSortedSet()
+                }
+            }
+        }
+    }
 
 internal suspend fun AsyncJooq.getCompounds(names: Collection<CompoundName>): Map<CompoundName, CompoundInfo> =
     dsl {

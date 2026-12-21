@@ -13,6 +13,7 @@ import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_NONE
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.newTestController
 import com.moshy.drugcalc.commontest.*
+import com.moshy.drugcalc.dbtest.getTestingDataSource
 import kotlinx.coroutines.test.runTest
 
 import org.junit.jupiter.api.Assertions.*
@@ -318,6 +319,100 @@ internal class DataControllerTest {
     }
 
     @Test
+    fun `bulk variant lookup returns existing bases and omits missing`() = runTest {
+        val source = getTestingDataSource()
+        populateDatabase(source)
+
+        assertTrue(source.getVariantsForCompounds(emptyList()).isEmpty())
+
+        val variants = source.getVariantsForCompounds(
+            listOf(
+                CompoundBase("testosterone"),
+                CompoundBase("anavar"),
+                CompoundBase("does-not-exist"),
+            )
+        )
+        assertEquals(
+            setOf(CompoundBase("testosterone"), CompoundBase("anavar")),
+            variants.keys
+        )
+        assertEquals(emptyList<String>().assertIsSortedSet(), variants.getValue(CompoundBase("anavar")))
+        assertTrue("enanthate" in variants.getValue(CompoundBase("testosterone")))
+    }
+
+    @Test
+    fun `validateAuxCompounds batches variant lookups`() = runTest {
+        val baseSource = getTestingDataSource()
+        populateDatabase(baseSource)
+        val source = CountingVariantSource(baseSource)
+        val controller = DataController(DataController.Config(), source)
+        val info = CompoundInfo(1.toDuration(DurationUnit.DAYS))
+        val aux = mapOf(
+            CompoundName(CompoundBase("testosterone"), "enanthate") to info,
+            CompoundName("anavar") to info,
+            CompoundName(CompoundBase("does-not-exist"), "v") to info,
+        )
+
+        controller.resolveNames(auxData = Data(compounds = aux))
+
+        assertEquals(1, source.bulkCalls)
+        assertEquals(
+            setOf(
+                CompoundBase("testosterone"),
+                CompoundBase("anavar"),
+                CompoundBase("does-not-exist"),
+            ),
+            source.requestedBatches.single(),
+        )
+    }
+
+    @Test
+    fun `validateAuxCompounds caches existing variants and retries missing bases`() = runTest {
+        val baseSource = getTestingDataSource()
+        populateDatabase(baseSource)
+        val source = CountingVariantSource(baseSource)
+        val controller = DataController(DataController.Config(), source)
+        val info = CompoundInfo(1.toDuration(DurationUnit.DAYS))
+        val existing = mapOf(
+            CompoundName(CompoundBase("testosterone"), "enanthate") to info,
+            CompoundName("anavar") to info,
+        )
+
+        controller.resolveNames(auxData = Data(compounds = existing))
+        controller.resolveNames(auxData = Data(compounds = existing))
+        assertEquals(1, source.bulkCalls)
+
+        val missing = mapOf(CompoundName(CompoundBase("new-compound")) to info)
+        controller.resolveNames(auxData = Data(compounds = missing))
+        controller.resolveNames(auxData = Data(compounds = missing))
+        assertEquals(3, source.bulkCalls)
+        assertEquals(
+            listOf(
+                setOf(CompoundBase("new-compound")),
+                setOf(CompoundBase("new-compound")),
+            ),
+            source.requestedBatches.drop(1),
+        )
+    }
+
+    @Test
+    fun `validateAuxCompounds rejects mismatches after bulk lookup`() = runTest {
+        val baseSource = getTestingDataSource()
+        populateDatabase(baseSource)
+        val controller = DataController(DataController.Config(), CountingVariantSource(baseSource))
+        val info = CompoundInfo(1.toDuration(DurationUnit.DAYS))
+        val aux = mapOf(
+            CompoundName(CompoundBase("testosterone"), "enanthate") to info,
+            CompoundName(CompoundBase("anavar"), "ham") to info,
+        )
+
+        val ex = assertThrows<IllegalArgumentException> {
+            controller.resolveNames(auxData = Data(compounds = aux))
+        }
+        assertEquals("compound anavar requires no variant (got ham)", ex.message)
+    }
+
+    @Test
     fun `validate compounds consistency`() = runTestWithTempController(RO_ALL) {
         val t = 1.toDuration(DurationUnit.DAYS)
         val c1 = mapOf(
@@ -606,6 +701,21 @@ internal class DataControllerTest {
         assertFalse(isEmpty())
         assertTrue(clearEntries())
         assertTrue(isEmpty())
+    }
+
+    private class CountingVariantSource(
+        private val delegate: DataSourceDelegate
+    ) : DataSourceDelegate by delegate {
+        var bulkCalls = 0
+        val requestedBatches = mutableListOf<Set<CompoundBase>>()
+
+        override suspend fun getVariantsForCompounds(
+            forNames: Collection<CompoundBase>
+        ): Map<CompoundBase, ListAsSortedSet<String>> {
+            bulkCalls++
+            requestedBatches += forNames.toSet()
+            return delegate.getVariantsForCompounds(forNames)
+        }
     }
 
     companion object {

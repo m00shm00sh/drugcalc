@@ -39,8 +39,15 @@ interface DataSourceDelegate : AutoCloseable {
     /** Get the list of all compound names. */
     suspend fun getCompoundNames(): ListAsSortedSet<CompoundBase>
 
-    /** Get the list of all matching variants for a compound. */
-    suspend fun getVariantsForCompound(forName: CompoundBase): ListAsSortedSet<String>?
+    /** Get the matching variants for each compound in [forNames].
+     *
+     * @return map where each key is an existing compound base and value is its matching variants;
+     * missing compounds are absent. An empty value list means the compound exists with only the
+     * no-variant entry.
+     */
+    suspend fun getVariantsForCompounds(
+        forNames: Collection<CompoundBase>
+    ): Map<CompoundBase, ListAsSortedSet<String>>
 
     /** Get info map pertaining to multiple compound names.
      *

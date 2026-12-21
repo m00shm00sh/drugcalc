@@ -85,7 +85,7 @@ private object UnusedDataSource : DataSourceDelegate {
 
     override suspend fun getCompoundNames(): ListAsSortedSet<CompoundBase> = unsupported()
 
-    override suspend fun getVariantsForCompound(forName: CompoundBase): ListAsSortedSet<String>? = unsupported()
+    override suspend fun getVariantsForCompounds(forNames: Collection<CompoundBase>): Map<CompoundBase, ListAsSortedSet<String>> = unsupported()
 
     override suspend fun getCompounds(names: Collection<CompoundName>): Map<CompoundName, CompoundInfo> = unsupported()
 

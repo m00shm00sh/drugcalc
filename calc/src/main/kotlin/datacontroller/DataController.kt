@@ -32,7 +32,8 @@ class DataController(
     // search caches are loading caches because we use one-to-many loaders instead of many-to-many loaders
     private val compoundVariantsSearchCache: OneToManyLoadingCache<CompoundBase, String> =
         newLoadingCache(controllerConfig.compoundEvictionPolicy, statsEnabled) {
-            source.getVariantsForCompound(it) ?: throw NoSuchElementException("for compound $it")
+            source.getVariantsForCompounds(listOf(it))[it]
+                ?: throw NoSuchElementException("for compound $it")
         }
     private val compoundNamesSearchCache: OneToManyUnitLoadingCache<CompoundBase> =
         newOneToManyUnitLoadingCache(controllerConfig.compoundEvictionPolicy, statsEnabled) {
@@ -179,6 +180,29 @@ class DataController(
         paginationSpecifier: PaginationSpecifier<String>? = null
     ): ListAsSortedSet<String> =
         paginatingGetter(compoundVariantsSearchCache, name.clean(), paginationSpecifier)
+
+    private suspend fun getVariantsForCompounds(
+        names: Collection<CompoundBase>
+    ): Map<CompoundBase, ListAsSortedSet<String>> {
+        val cleaned = names.mapTo(mutableSetOf()) { it.clean() }
+        if (cleaned.isEmpty())
+            return emptyMap()
+        val cached = buildMap {
+            for (name in cleaned) {
+                compoundVariantsSearchCache.getIfPresent(name)?.let { put(name, it) }
+            }
+        }
+        val missing = cleaned - cached.keys
+        if (missing.isEmpty())
+            return cached
+        val loaded = source.getVariantsForCompounds(missing)
+        for ((name, variants) in loaded)
+            compoundVariantsSearchCache.put(name, variants)
+        // Do not retain failed/missing lookups; a following write may insert the compound.
+        for (name in missing - loaded.keys)
+            compoundVariantsSearchCache.invalidate(name)
+        return cached + loaded
+    }
 
     suspend fun getCompoundNames(paginationSpecifier: PaginationSpecifier<CompoundBase>? = null) =
         paginatingGetter(compoundNamesSearchCache, paginationSpecifier)
@@ -426,16 +450,7 @@ class DataController(
                     variantList += variant
             }
         }
-        val dbVariants = acNames.mapValues { (k, _) ->
-            try {
-                getVariantsForCompound(k)
-            } catch (_: NoSuchElementException) {
-                // The loading cache remembers the failed load. Clear it so that a following write,
-                // which inserts the missing compound, can repopulate the cache.
-                compoundVariantsSearchCache.invalidate(k)
-                null
-            }
-        }
+        val dbVariants = getVariantsForCompounds(acNames.keys)
 
         for ((k, v1) in acNames) {
             val v2 = dbVariants[k]
