@@ -1,5 +1,6 @@
 package com.moshy.drugcalc.server.http.plugins
 
+import com.moshy.drugcalc.calc.calc.CalculationTimeoutException
 import com.moshy.drugcalc.common.lazyPrintable
 import com.moshy.drugcalc.common.logger
 import com.moshy.drugcalc.server.util.AccessException
@@ -77,6 +78,15 @@ internal fun Application.configureExceptions() {
                     )
                 }
 
+                is CalculationTimeoutException -> {
+                    val status = HttpStatusCode.RequestTimeout
+                    logger.debug("{}", lazyPrintable { exceptionLogMessage(status, cause, flags) })
+                    call.respondText(
+                        text = exceptionResponseText(status, cause, flags, causes),
+                        status = status,
+                    )
+                }
+
                 else -> {
                     val status = HttpStatusCode.InternalServerError
                     logger.error("Caught unexpected exception", cause)
@@ -99,6 +109,7 @@ private fun genericErrorMessage(rc: HttpStatusCode): String =
         HttpStatusCode.Forbidden -> "forbidden"
         HttpStatusCode.NotFound -> "not found"
         HttpStatusCode.PayloadTooLarge -> "payload too large"
+        HttpStatusCode.RequestTimeout -> "request timeout"
         else -> "internal server error"
     }
 

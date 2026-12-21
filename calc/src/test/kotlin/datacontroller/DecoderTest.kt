@@ -5,6 +5,7 @@ import com.moshy.drugcalc.calc.calc.DecodedCycle
 import com.moshy.drugcalc.commontest.CheckArg
 import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.drugcalc.types.dataentry.*
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -74,7 +75,7 @@ private object C {
 }
 
 internal class DecoderTest {
-    private fun doDecode(
+    private suspend fun doDecode(
         cycle: List<CycleDescription>,
         config: Config,
         data: Data,
@@ -84,7 +85,7 @@ internal class DecoderTest {
         return decoder.decode(cycle)[0] ?: throw NoSuchElementException("group: 0")
     }
 
-    private fun doDecodeGroups(
+    private suspend fun doDecodeGroups(
         cycle: List<CycleDescription>,
         config: Config,
         data: Data,
@@ -101,10 +102,10 @@ internal class DecoderTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("testArgsForDecodeCyclesValidation")
     fun testDecoder(name: String, a: CheckArg<CycleCalculation, DecoderP>) =
-        a.invoke { doDecode(cycle, config, data, transformerAuxF) }
+        runTest { a.invokeSuspend { doDecode(cycle, config, data, transformerAuxF) } }
 
     @Test
-    fun `testDecoder splits identical entries by group`() {
+    fun `testDecoder splits identical entries by group`() = runTest {
         val tick = C.CONFIG.tickDuration
         val result = doDecodeGroups(
             listOf(
@@ -167,7 +168,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder assigns auto-new groups and copies the previous group`() {
+    fun `testDecoder assigns auto-new groups and copies the previous group`() = runTest {
         fun desc(group: Int) = CycleDescription(
             compoundOrBlend = "foo", variantOrTransformer = "bar", dose = 50.0,
             start = C.ZERO_DUR, duration = C.ONE_WEEK,
@@ -193,7 +194,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testResolveGroups assigns sequential auto-new groups and copies the previous group`() {
+    fun `testResolveGroups assigns sequential auto-new groups and copies the previous group`() = runTest {
         val resolved = resolveGroups(
             listOf(
                 UnresolvedGroup(null, CycleDescription.GROUP_AUTO_NEW),
@@ -207,7 +208,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder rejects copy-previous group without a preceding entry`() {
+    fun `testDecoder rejects copy-previous group without a preceding entry`() = runTest {
         val cycle = listOf(
             CycleDescription(
                 compoundOrBlend = "foo", variantOrTransformer = "bar", dose = 50.0,
@@ -223,7 +224,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder expands doseRamp into constant-dose groups`() {
+    fun `testDecoder expands doseRamp into constant-dose groups`() = runTest {
         val tick = C.CONFIG.tickDuration
         val result = doDecode(
             listOf(
@@ -254,7 +255,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder carries tCmax into constant and ramped cycles`() {
+    fun `testDecoder carries tCmax into constant and ramped cycles`() = runTest {
         val tCmax = C.HALF_DAY
         val data = C.DATA.copy(
             compounds = C.DATA.compounds + (
@@ -291,7 +292,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder doseRamp down drops nonpositive doses`() {
+    fun `testDecoder doseRamp down drops nonpositive doses`() = runTest {
         val tick = C.CONFIG.tickDuration
         val result = doDecode(
             listOf(
@@ -318,7 +319,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder doseRamp down stops before nonpositive dose`() {
+    fun `testDecoder doseRamp down stops before nonpositive dose`() = runTest {
         val tick = C.CONFIG.tickDuration
         val result = doDecode(
             listOf(
@@ -348,7 +349,7 @@ internal class DecoderTest {
     }
 
     @Test
-    fun `testDecoder scales blend doseRamp by component share`() {
+    fun `testDecoder scales blend doseRamp by component share`() = runTest {
         val tick = C.CONFIG.tickDuration
         val result = doDecode(
             listOf(

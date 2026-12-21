@@ -2,6 +2,7 @@ package com.moshy.drugcalc.calc.calc
 
 import com.moshy.drugcalc.commontest.CheckArg
 import com.moshy.drugcalc.types.dataentry.CompoundBase
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.params.ParameterizedTest
@@ -11,7 +12,13 @@ internal class TransformersTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("testArgsForTestTransformer")
     fun testTransformer(which: String, spec: String, a: CheckArg<TransformerResult, Unit>) =
-        a.invoke { checkNotNull(transformerEntries[which]?.evaluator).invoke(allVals, spec, start, duration, freqs) }
+        runTest {
+            a.invokeSuspend {
+                checkNotNull(transformerEntries[which]?.evaluator).invoke(
+                    allVals, spec, start, duration, freqs
+                )
+            }
+        }
 
     private companion object {
         val _4321: List<Double> = (4 downTo 1).map { it.toDouble() }

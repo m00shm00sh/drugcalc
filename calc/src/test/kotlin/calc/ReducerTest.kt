@@ -1,12 +1,13 @@
 package com.moshy.drugcalc.calc.calc
 
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.*
 
 class ReducerTest {
 
     @Test
-    fun reducer() {
+    fun reducer() = runTest {
         val testVals = listOf(
             listOf(1.0, 2.0, 3.0, 4.0, 5.0).toOffsetList(0),
             listOf(6.0, 7.0, 8.0, 9.0, 10.0, 11.0).toOffsetList(5),

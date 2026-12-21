@@ -32,12 +32,14 @@ internal fun withServer(
         sendStackTrace = true,
         enableTestonlyEndpoints = true,
     ),
+    evaluatorConfig: Evaluator.Config = Evaluator.Config(),
     meterRegistry: PrometheusMeterRegistry? = null,
     block: suspend HttpClient.() -> Unit
 ) = testApplication {
     val config = AppConfig.App(
         flags,
         db = UNUSED_DB_CONFIG,
+        evaluator = evaluatorConfig,
         http = AppConfig.Http(limits = limits),
         jwt = jwtConfig,
         metrics = metrics,

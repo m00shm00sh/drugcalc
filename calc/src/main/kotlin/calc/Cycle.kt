@@ -4,6 +4,7 @@ import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.drugcalc.types.calccommand.Config as CalcConfig
 import com.moshy.drugcalc.types.dataentry.CompoundBase
 import com.moshy.containers.circularIterator
+import kotlinx.coroutines.*
 import kotlin.math.*
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
@@ -16,10 +17,11 @@ import kotlin.time.toDuration
  * @see CalcConfig
  * @throws IllegalArgumentException if a transformer is invalid
  */
-fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResult<XYList.OfRaw> {
+suspend fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResult<XYList.OfRaw> {
     val reducedCycles: Map<CompoundBase, List<Double>> =
         evaluateAndReduceCompoundCycles(cycle.compounds, config)
 
+    currentCoroutineContext().ensureActive()
     val transformVals: Map<String, List<RangeValue<Double, Int>>> =
         cycle.transformers.associate { transformerCycle ->
             val activeCompound = transformerCycle.compound
@@ -37,6 +39,7 @@ fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResu
             )
         }
 
+    currentCoroutineContext().ensureActive()
     return CycleResult(
         reducedCycles.entries.associate { (k, v) -> k.value to v.toXYList() } +
             transformVals.mapValues { it.value.toXYList() }
@@ -49,8 +52,9 @@ fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResu
  * m: Map<String, List<Double>>, where the key is the active compound name and the value is a list where each index is
  * time past zero and the value at that index is the total dose at that time.
  */
-internal fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>, config: CalcConfig)
+internal suspend fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>, config: CalcConfig)
 : Map<CompoundBase, List<Double>> {
+    currentCoroutineContext().ensureActive()
     val allCycles: Map<CompoundBase, MutableList<OffsetList<Double>>> =
         buildMap {
             for (decodedCycle in cycles) {
@@ -92,7 +96,7 @@ internal fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>, config:
  * @param cutoff minimum dose after which to stop evaluating a single administration
  * @param tCmax time to peak concentration, in time ticks; nonnegative
  */
-private fun compoundCycle(
+private suspend fun compoundCycle(
     dose: Double,
     halfLife: Double,
     duration: Int,
@@ -108,8 +112,14 @@ private fun compoundCycle(
     if (lastRelease <= 0) return emptyList()
 
     // evaluate the values for one iteration and then reference them during shift and sum
-    val oneIter = List(lastRelease) { i -> release(dose, i, halfLife, tCmax) }
+    currentCoroutineContext().ensureActive()
+    val oneIter = buildList(lastRelease) {
+        for (i in 0 until lastRelease) {
+            add(release(dose, i, halfLife, tCmax))
+        }
+    }
 
+    currentCoroutineContext().ensureActive()
     val toReduce = buildList {
         val freqIter = redosingFrequencies.circularIterator()
         var timeAfterStart = 0
@@ -119,7 +129,9 @@ private fun compoundCycle(
         }
     }
 
-    return reducer(toReduce, toReduce.last().offset + lastRelease)
+    val reduced = reducer(toReduce, toReduce.last().offset + lastRelease)
+    currentCoroutineContext().ensureActive()
+    return reduced
 }
 
 /** Evaluate mg_released in mg of a compound given dose, time after administration, and compound info.
