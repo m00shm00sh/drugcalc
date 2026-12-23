@@ -4,7 +4,9 @@ import com.moshy.containers.assertIsSortedSet
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.drugcalc.calc.datacontroller.DataController
 import com.moshy.drugcalc.calc.datacontroller.DataController.Companion.DONT_EXPAND_BLEND_COMPOUNDS
+import com.moshy.drugcalc.server.http.plugins.BulkRateLimitService
 import com.moshy.drugcalc.server.http.plugins.authenticatedAsAdmin
+import com.moshy.drugcalc.server.http.plugins.consumeBulkRateLimit
 import com.moshy.drugcalc.common.logger
 import com.moshy.drugcalc.common.metrics.incrementCounter
 import com.moshy.drugcalc.server.http.JwtService
@@ -165,13 +167,19 @@ internal class DataRoute {
 internal fun Route.configureDataRoutes() {
     val dataController: DataController by dependencies
     val limits: AppConfig.Http.Limits by dependencies
+    val rateLimits: BulkRateLimitService by dependencies
     val meterRegistry: MeterRegistry? by dependencies
     authenticatedAsAdmin {
         post<DataRoute, Data, Unit> { _, newData ->
-            requireOperationSucceeded { dataController.putEntries(newData) }
+            val items = newData.compounds.size + newData.blends.size + newData.frequencies.size
+            if (call.consumeBulkRateLimit(rateLimits, items)) {
+                requireOperationSucceeded { dataController.putEntries(newData) }
+            }
         }
         delete<DataRoute, Unit> {
-            requireOperationSucceeded { dataController.clearEntries() }
+            if (call.consumeBulkRateLimit(rateLimits, dataController.countEntries())) {
+                requireOperationSucceeded { dataController.clearEntries() }
+            }
         }
     }
 
@@ -190,18 +198,24 @@ internal fun Route.configureDataRoutes() {
     }
     authenticatedAsAdmin {
         post<DataRoute.Compounds, Map<CompoundName, CompoundInfo>, Unit> { _, insertMap ->
-            requireOperationSucceeded {
-                dataController.putEntries(Data(compounds = insertMap))
+            if (call.consumeBulkRateLimit(rateLimits, insertMap.size)) {
+                requireOperationSucceeded {
+                    dataController.putEntries(Data(compounds = insertMap))
+                }
             }
         }
         patch<DataRoute.Compounds, Map<CompoundName, ProxyMap<CompoundInfo>>, Unit> { _, deltaMap ->
-            requireOperationSucceeded {
-                dataController.updateCompounds(deltaMap)
+            if (call.consumeBulkRateLimit(rateLimits, deltaMap.size)) {
+                requireOperationSucceeded {
+                    dataController.updateCompounds(deltaMap)
+                }
             }
         }
         delete<DataRoute.Compounds, Unit> { _ ->
-            requireOperationSucceeded {
-                dataController.removeEntries(cNames = DataController.DELETE_ALL_COMPOUNDS)
+            if (call.consumeBulkRateLimit(rateLimits, dataController.countCompounds())) {
+                requireOperationSucceeded {
+                    dataController.removeEntries(cNames = DataController.DELETE_ALL_COMPOUNDS)
+                }
             }
         }
     }
@@ -220,18 +234,22 @@ internal fun Route.configureDataRoutes() {
     }
     authenticatedAsAdmin {
         post<DataRoute.Compounds.Name, Map<String, CompoundInfo>, Unit> { params, insertMap ->
-            requireOperationSucceeded {
-                dataController.putEntries(
-                    Data(compounds = insertMap.mapKeys { (variant, _) ->
-                        CompoundName(params.compound, variant)
-                    })
-                )
+            if (call.consumeBulkRateLimit(rateLimits, insertMap.size)) {
+                requireOperationSucceeded {
+                    dataController.putEntries(
+                        Data(compounds = insertMap.mapKeys { (variant, _) ->
+                            CompoundName(params.compound, variant)
+                        })
+                    )
+                }
             }
         }
         delete<DataRoute.Compounds.Name, Unit> { params ->
-            val cn = CompoundName.selectAllVariants(params.compound)
-            checkedDelete(cn) {
-                dataController.removeEntries(cNames = oneOf(cn))
+            if (call.consumeBulkRateLimit(rateLimits, dataController.countCompoundVariants(params.compound))) {
+                val cn = CompoundName.selectAllVariants(params.compound)
+                checkedDelete(cn) {
+                    dataController.removeEntries(cNames = oneOf(cn))
+                }
             }
         }
     }
@@ -278,14 +296,18 @@ internal fun Route.configureDataRoutes() {
     }
     authenticatedAsAdmin {
         post<DataRoute.Blends, Map<BlendName, BlendValue>, Unit> { _, insertMap ->
-            requireOperationSucceeded {
-                dataController.putEntries(Data(blends = insertMap))
+            if (call.consumeBulkRateLimit(rateLimits, insertMap.size)) {
+                requireOperationSucceeded {
+                    dataController.putEntries(Data(blends = insertMap))
+                }
             }
         }
         delete<DataRoute.Blends, Unit> { _ ->
-           requireOperationSucceeded {
-               dataController.removeEntries(bNames = DataController.DELETE_ALL_BLENDS)
-           }
+            if (call.consumeBulkRateLimit(rateLimits, dataController.countBlends())) {
+                requireOperationSucceeded {
+                    dataController.removeEntries(bNames = DataController.DELETE_ALL_BLENDS)
+                }
+            }
         }
     }
     get<DataRoute.Blends.Name, BlendValue> { params ->
@@ -326,13 +348,17 @@ internal fun Route.configureDataRoutes() {
     }
     authenticatedAsAdmin {
         post<DataRoute.Frequencies, Map<FrequencyName, FrequencyValue>, Unit> { _, insertMap ->
-            requireOperationSucceeded {
-                dataController.putEntries(Data(frequencies = insertMap))
+            if (call.consumeBulkRateLimit(rateLimits, insertMap.size)) {
+                requireOperationSucceeded {
+                    dataController.putEntries(Data(frequencies = insertMap))
+                }
             }
         }
         delete<DataRoute.Frequencies, Unit> { _ ->
-            requireOperationSucceeded {
-                dataController.removeEntries(fNames = DataController.DELETE_ALL_FREQUENCIES)
+            if (call.consumeBulkRateLimit(rateLimits, dataController.countFrequencies())) {
+                requireOperationSucceeded {
+                    dataController.removeEntries(fNames = DataController.DELETE_ALL_FREQUENCIES)
+                }
             }
         }
     }

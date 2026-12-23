@@ -3,10 +3,12 @@ package com.moshy.drugcalc.cmdclient.handlers
 import com.moshy.drugcalc.cmdclient.AppState
 import com.moshy.drugcalc.cmdclient.states.ForData
 import com.moshy.drugcalc.cmdclient.states.ForData.*
-import com.moshy.drugcalc.cmdclient.states.mapAll
 import com.moshy.drugcalc.cmdclient.helpers.*
 import com.moshy.drugcalc.cmdclient.io.*
+import com.moshy.drugcalc.cmdclient.io.BulkPushStop
 import com.moshy.drugcalc.cmdclient.io.UrlStringSerializer.Companion.encode
+import com.moshy.drugcalc.cmdclient.io.pushMapWithRetry
+import com.moshy.drugcalc.cmdclient.io.runWithRateLimitRetry
 import com.moshy.drugcalc.common.toTruthy
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.ProxyMap
@@ -460,8 +462,14 @@ private fun ForData.handleDataRemoveRemote(app: AppState) = discardRepl { (pos, 
     check(result.isNotEmpty()) {
         "unset result"
     }
-    app.doRequest(NetRequestMethod.Delete, url, flags = FLAGS_AUTH)
-    out.send("remove-remote: $result".asLine())
+    when (val stop = runWithRateLimitRetry {
+        app.doRequest(NetRequestMethod.Delete, url, flags = FLAGS_AUTH)
+    }) {
+        null -> out.send("remove-remote: $result".asLine())
+        is BulkPushStop.RateLimited ->
+            out.send("remove-remote: $result not applied (${stop.describe()})".asLine())
+        is BulkPushStop.Failed -> throw stop.error
+    }
 }
 
 private fun ForData.handleImport(paginate: Paginator) = withRepl { repl, (pos, kw, in_, out) ->
@@ -601,7 +609,6 @@ private fun ForData.handleSaveLocal() = discardRepl { (_, _, _, out) ->
 }
 
 private fun ForData.handleSaveRemote(app: AppState) = discardRepl { (_, _, _, out) ->
-    var result: String
     when (val current = currentSection) {
         // similar situation as with handleRemoveRemote
         is CurrentSection.Compounds,
@@ -613,92 +620,87 @@ private fun ForData.handleSaveRemote(app: AppState) = discardRepl { (_, _, _, ou
             require(current.editPage.isNotEmpty()) {
                 "nothing to commit"
             }
-            app.doRequest<Unit, Map<CompoundName, ProxyMap<CompoundInfo>>>(
-                NetRequestMethod.Patch, apiLink(null as CompoundName?),
-                flags = NRF_AUTH_AND_JSON,
-                body = current.editPage
-            )
+            val result = pushMapWithRetry(current.editPage) { chunk ->
+                app.doRequest<Unit, Map<CompoundName, ProxyMap<CompoundInfo>>>(
+                    NetRequestMethod.Patch, apiLink(null as CompoundName?),
+                    flags = NRF_AUTH_AND_JSON,
+                    body = chunk,
+                )
+            }
             current.editPage.clear()
-            result = "updates"
+            current.editPage.putAll(result.remaining)
+            when (val stop = result.stop) {
+                null -> out.send("commit: updates".asLine())
+                is BulkPushStop.RateLimited -> out.send(
+                    (
+                        "commit: partial updates; applied ${result.applied}, " +
+                            "remaining ${result.remaining.size} (${stop.describe()})"
+                    ).asLine()
+                )
+                is BulkPushStop.Failed -> throw stop.error
+            }
         }
 
         null -> {
             require(newEntries.isNotEmpty()) {
                 "nothing to commit"
             }
-            result = newEntries.pushRemote(app)
-            newEntries = Data()
+            val toPush = newEntries
+            val result = toPush.pushRemote(app)
+            newEntries = result.remaining
+            val label = commitLabel(toPush)
+            when (val stop = result.stop) {
+                null -> out.send("commit: $label".asLine())
+                is BulkPushStop.RateLimited -> out.send(
+                    (
+                        "commit: partial $label; applied ${result.applied}, " +
+                            "remaining ${result.remaining.totalEntries()} (${stop.describe()})"
+                    ).asLine()
+                )
+                is BulkPushStop.Failed -> throw stop.error
+            }
         }
     }
-
-    check(result.isNotEmpty()) {
-        "unset result"
-    }
-    out.send("commit: $result".asLine())
 }
 
-private suspend fun Data.pushRemote(app: AppState): String {
-    val hasMultipleDataSections = mapAll { if (it.isNotEmpty()) 1 else 0 }.sum() > 1
-    val compoundsBV = compounds.reshapeByBaseAndVariant()
-    if (hasMultipleDataSections) {
-        app.doRequest<Unit, Data>(
-            NetRequestMethod.Post, dataApiBase(null),
-            flags = NRF_AUTH_AND_JSON,
-            body = this
-        )
-        return "new data"
-    }
+private fun commitLabel(data: Data): String = when {
+    data.compounds.isNotEmpty() && data.blends.isEmpty() && data.frequencies.isEmpty() ->
+        "new compounds"
+    data.compounds.isEmpty() && data.blends.isNotEmpty() && data.frequencies.isEmpty() ->
+        "new blend(s)"
+    data.compounds.isEmpty() && data.blends.isEmpty() && data.frequencies.isNotEmpty() ->
+        "new frequency(ies)"
+    else -> "new data"
+}
 
-    val doMultipleCompounds = compoundsBV.keys.size > 1
+private fun BulkPushStop.RateLimited.describe(): String =
+    retryAfter?.let { "$message; retry after ${it.inWholeSeconds}s" } ?: message
 
-    return when {
-        compounds.isNotEmpty() && !doMultipleCompounds -> {
-            val cb = compounds.keys.first().compound
-
-            val body = compoundsBV.values.first()
-            check(body.isNotEmpty()) {
-                "BV transformation produced an empty map"
-            }
-
-            app.doRequest<Unit, Map<String, CompoundInfo>>(
-                NetRequestMethod.Post, apiLink(CompoundName(cb, selectAllVariants = true)),
-                flags = NRF_AUTH_AND_JSON,
-                body = body,
-            )
-            "compound; new variant(s)"
-        }
-
-        compounds.isNotEmpty() && doMultipleCompounds -> {
+private suspend fun Data.pushRemote(app: AppState): DataPushResult =
+    pushDataWithRetry(
+        data = this,
+        sendCompounds = { chunk ->
             app.doRequest<Unit, Map<CompoundName, CompoundInfo>>(
                 NetRequestMethod.Post, apiLink(null as CompoundName?),
                 flags = NRF_AUTH_AND_JSON,
-                body = compounds,
+                body = chunk,
             )
-            "new compounds"
-        }
-
-        blends.isNotEmpty() -> {
+        },
+        sendBlends = { chunk ->
             app.doRequest<Unit, Map<BlendName, BlendValue>>(
                 NetRequestMethod.Post, apiLink(null as BlendName?),
                 flags = NRF_AUTH_AND_JSON,
-                body = blends,
+                body = chunk,
             )
-            "new blend(s)"
-        }
-
-        frequencies.isNotEmpty() -> {
+        },
+        sendFrequencies = { chunk ->
             app.doRequest<Unit, Map<FrequencyName, FrequencyValue>>(
                 NetRequestMethod.Post, apiLink(null as FrequencyName?),
                 flags = NRF_AUTH_AND_JSON,
-                body = frequencies,
+                body = chunk,
             )
-            "new frequency(ies)"
-        }
-
-        else ->
-            error("empty Data got through multiple checks")
-    }
-}
+        },
+    )
 
 internal fun Set<CompoundName>.reshapeByBaseAndVariant(): Map<CompoundBase, Set<String>> =
     buildMap<CompoundBase, MutableSet<String>> {

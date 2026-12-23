@@ -19,6 +19,7 @@ object TestCalcLimits {
         maxTickDuration = 1_000_000.toDuration(DurationUnit.DAYS),
         minCutoffMilligrams = 1e-12,
         maxCutoffMilligrams = 1e12,
+        maxBlendComponents = 1_000_000,
         maxFrequencyValues = 1_000_000,
         maxRampAdministrations = 10_000_000,
         maxLastReleaseTicks = 10_000_000,

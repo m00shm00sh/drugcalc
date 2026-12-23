@@ -118,12 +118,12 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
             name == cycleDataName -> schema
                 .withDescription("Optional auxiliary data used to resolve names in a cycle.")
                 .updatePropertyDescriptions(
-                    "compounds" to
-                        "Map from an auxiliary compound name (key) to its [CompoundInfo](#/components/schemas/CompoundInfo) (value).",
-                    "blends" to
-                        "Map from an auxiliary blend name (key) to its [BlendValue](#/components/schemas/BlendValue) (value).",
-                    "frequencies" to
-                        "Map from an auxiliary frequency name (key) to its [FrequencyValue](#/components/schemas/FrequencyValue) (value).",
+                    "compounds" to "Map from an auxiliary compound name (key) to its " +
+                        "[CompoundInfo](#/components/schemas/CompoundInfo) (value).",
+                    "blends" to "Map from an auxiliary blend name (key) to its " +
+                        "[BlendValue](#/components/schemas/BlendValue) (value).",
+                    "frequencies" to "Map from an auxiliary frequency name (key) to its " +
+                        "[FrequencyValue](#/components/schemas/FrequencyValue) (value).",
                 )
 
             name == configName -> schema
@@ -198,9 +198,12 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                 )
 
             schema.title == "Data" -> schema.updatePropertyDescriptions(
-                "compounds" to "Map from compound name (key) to its [CompoundInfo](#/components/schemas/CompoundInfo) (value).",
-                "blends" to "Map from blend name (key) to its [BlendValue](#/components/schemas/BlendValue) (value).",
-                "frequencies" to "Map from frequency name (key) to its [FrequencyValue](#/components/schemas/FrequencyValue) (value).",
+                "compounds" to "Map from compound name (key) to its " +
+                    "[CompoundInfo](#/components/schemas/CompoundInfo) (value).",
+                "blends" to "Map from blend name (key) to its " +
+                    "[BlendValue](#/components/schemas/BlendValue) (value).",
+                "frequencies" to "Map from frequency name (key) to its " +
+                    "[FrequencyValue](#/components/schemas/FrequencyValue) (value).",
             )
 
             schema.title == "CompoundInfo" -> schema
@@ -233,8 +236,9 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
 
             schema.title == "BlendValue" -> schema
                 .withDescription(
-                    "BlendValue describes a blend: at least two compound components with positive " +
-                        "amounts, plus an optional note."
+                    "BlendValue describes a blend: between two and " +
+                        "${limits.maxBlendComponents} compound components with positive amounts, " +
+                        "plus an optional note."
                 )
                 .updatePropertyDescriptions(
                     "note" to "Miscellaneous note.",
@@ -254,9 +258,10 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                     components.copy(
                         description =
                             "Map from compound name (key, serialized as `base` or `base=variant`) " +
-                                "to its positive numeric component value. At least two components " +
-                                "are required.",
+                                "to its positive numeric component value. Between 2 and " +
+                                "${limits.maxBlendComponents} components are required.",
                         minProperties = 2,
+                        maxProperties = limits.maxBlendComponents,
                         additionalProperties = additionalProperties,
                     )
                 }
@@ -387,7 +392,8 @@ private fun Operation.describeOperation(path: String, method: String): Operation
         }
 
         "/api/data/compounds" to "post" -> withParameters.updateRequestBodySchema {
-            it.copy(description = "Map from compound name (key) to its [CompoundInfo](#/components/schemas/CompoundInfo) (value).")
+            it.copy(description = "Map from compound name (key) to its " +
+                "[CompoundInfo](#/components/schemas/CompoundInfo) (value).")
         }
 
         "/api/data/compounds" to "patch" -> withParameters.updateRequestBodySchema {
@@ -404,7 +410,8 @@ private fun Operation.describeOperation(path: String, method: String): Operation
 
         "/api/data/compounds/{_compound}" to "post" -> withParameters.updateRequestBodySchema {
             it.copy(
-                description = "Map from compound variant name (key) to its [CompoundInfo](#/components/schemas/CompoundInfo) (value)."
+                description = "Map from compound variant name (key) to its " +
+                    "[CompoundInfo](#/components/schemas/CompoundInfo) (value)."
             )
         }
 
@@ -413,7 +420,8 @@ private fun Operation.describeOperation(path: String, method: String): Operation
         }
 
         "/api/data/blends" to "post" -> withParameters.updateRequestBodySchema {
-            it.copy(description = "Map from blend name (key) to its [BlendValue](#/components/schemas/BlendValue) (value).")
+            it.copy(description = "Map from blend name (key) to its " +
+                "[BlendValue](#/components/schemas/BlendValue) (value).")
         }
 
         "/api/data/blends" to "get" -> withParameters.updateResponseSchema(200) {
@@ -421,7 +429,8 @@ private fun Operation.describeOperation(path: String, method: String): Operation
         }
 
         "/api/data/frequencies" to "post" -> withParameters.updateRequestBodySchema {
-            it.copy(description = "Map from frequency name (key) to its [FrequencyValue](#/components/schemas/FrequencyValue) (value).")
+            it.copy(description = "Map from frequency name (key) to its " +
+                "[FrequencyValue](#/components/schemas/FrequencyValue) (value).")
         }
 
         "/api/data/frequencies" to "get" -> withParameters.updateResponseSchema(200) {
@@ -449,7 +458,8 @@ private fun Operation.describeOperation(path: String, method: String): Operation
             )
         }.updateResponseSchema(200) {
             it.copy(
-                description = "Map from result series name (key) to its [XYList](#/components/schemas/XYList) (value). The " +
+                description = "Map from result series name (key) to its " +
+                    "[XYList](#/components/schemas/XYList) (value). The " +
                     "`xType` discriminator selects the concrete XYList variant."
             )
         }
