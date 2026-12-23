@@ -156,6 +156,9 @@ data class CompoundInfo(
     companion object {
         @JvmStatic
         internal fun validateHalflife(d: Duration) {
+            require(d.isFinite()) {
+                "non-finite halfLife ($d)"
+            }
             require(d.isPositive()) {
                 "nonpositive halfLife ($d)"
             }
@@ -168,6 +171,9 @@ data class CompoundInfo(
         }
         @JvmStatic
         internal fun validateTcmax(d: Duration) {
+            require(d.isFinite()) {
+                "non-finite tCmax ($d)"
+            }
             require(!d.isNegative()) {
                 "negative tCmax ($d)"
             }
@@ -218,6 +224,9 @@ data class BlendValue(
             require(v > 0) {
                 "non-positive component value $v for key $k"
             }
+            require(v.isFinite()) {
+                "non-finite component value $v for key $k"
+            }
         }
     }
 }
@@ -246,7 +255,9 @@ data class FrequencyValue(private val values: List<@Contextual Duration>)
         require(values.isNotEmpty()) {
             "empty list"
         }
-        values.checkValues(Duration::isPositive) { i, v -> "$i: nonpositive duration $v" }
+        values.checkValues({ it.isFinite() && it.isPositive() }) { i, v ->
+            "$i: nonpositive duration $v"
+        }
     }
 
     @Transient

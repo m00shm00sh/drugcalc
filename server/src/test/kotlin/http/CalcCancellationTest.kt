@@ -2,6 +2,7 @@ package com.moshy.drugcalc.server.http
 
 import com.moshy.drugcalc.calc.calc.Evaluator
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
+import com.moshy.drugcalc.calctest.TestCalcLimits
 import com.moshy.drugcalc.server.http.util.postJson
 import com.moshy.drugcalc.server.http.util.withServer
 import com.moshy.drugcalc.types.calccommand.*
@@ -18,6 +19,8 @@ internal class CalcCancellationTest {
     fun `calculation timeout returns 408 instead of 500`() = withServer(
         RO_ALL,
         evaluatorConfig = Evaluator.Config(nThreads = 1, timeout = 5.milliseconds),
+        // This test deliberately exceeds production resource limits to reach the timeout path.
+        calcLimits = TestCalcLimits.PERMISSIVE,
     ) {
         val request = CycleRequest(
             cycle = listOf(

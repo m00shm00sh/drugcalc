@@ -6,6 +6,7 @@ import com.moshy.drugcalc.server.http.configureModule
 import com.moshy.drugcalc.server.http.user.UserService
 import com.moshy.drugcalc.server.io.JsonWithLenientIsoDuration
 import com.moshy.drugcalc.server.util.AppConfig
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import com.moshy.drugcalc.types.datasource.DBConfig
 import com.moshy.drugcalc.calctest.DataControllerTestSupport
 import io.ktor.client.HttpClient
@@ -33,6 +34,7 @@ internal fun withServer(
         enableTestonlyEndpoints = true,
     ),
     evaluatorConfig: Evaluator.Config = Evaluator.Config(),
+    calcLimits: CalcLimits = CalcLimits.DEFAULT,
     meterRegistry: PrometheusMeterRegistry? = null,
     block: suspend HttpClient.() -> Unit
 ) = testApplication {
@@ -49,9 +51,12 @@ internal fun withServer(
         configureModule(config) {
             if (meterRegistry != null)
                 provide<PrometheusMeterRegistry> { meterRegistry }
+            provide<CalcLimits> { calcLimits }
             provide<UserService> { userService }
             provide<DataController> { DataControllerTestSupport.newTestController(ro, meterRegistry) }
-            provide<Evaluator> { Evaluator(config.evaluator, meterRegistry = meterRegistry) }
+            provide<Evaluator> {
+                Evaluator(config.evaluator, meterRegistry = meterRegistry, limits = calcLimits)
+            }
         }
     }
     val client = createClient {

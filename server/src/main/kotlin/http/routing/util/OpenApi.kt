@@ -12,6 +12,7 @@ import io.ktor.openapi.ReferenceOr
 import io.ktor.openapi.RequestBody
 import io.ktor.server.routing.openapi.OpenApiDocSource
 import kotlinx.serialization.json.Json
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import java.io.File
 
 private val genericSchemaName = Regex("""^(.+)<(.+)>$""")
@@ -110,6 +111,7 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
     val cycleRequest = schemas.values.firstOrNull { it.title == "CycleRequest" }
     val cycleDataName = cycleRequest?.properties?.get("data").refSchemaName()
     val configName = cycleRequest?.properties?.get("config").refSchemaName()
+    val limits = CalcLimits.DEFAULT
 
     val described = schemas.mapValues { (name, schema) ->
         when {
@@ -129,11 +131,13 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                 .updatePropertyDescriptions(
                     "tickDuration" to
                         "The duration that is elapsed between two consecutive dose values. Must " +
-                        "represent a positive duration; ISO-8601 or other supported duration " +
+                        "represent a positive duration within ${limits.minTickDuration}.." +
+                        "${limits.maxTickDuration}; ISO-8601 or other supported duration " +
                         "formats (for example \"1h 30m\") are accepted.",
                     "cutoffMilligrams" to
                         "Do not evaluate further decay of compound once active dose is below this " +
-                        "number. Must be a positive number.",
+                        "number. Must be a finite number within " +
+                        "${limits.minCutoffMilligrams}..${limits.maxCutoffMilligrams} mg.",
                     "doLambdaDoseCorrection" to
                         "The canonical iteration of the formula online has the lambda correction " +
                         "of dose and not just time; if the mathematically correct value is desired, " +
@@ -144,7 +148,8 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                 }
 
             schema.title == "CycleRequest" -> schema.updatePropertyDescriptions(
-                "cycle" to "Cycle steps to evaluate; must be non-empty.",
+                "cycle" to "Cycle steps to evaluate; must be non-empty and contain at most " +
+                    "${limits.maxCycleEntries} entries.",
                 "data" to "Optional auxiliary data used to resolve names in the cycle.",
                 "config" to "Optional calculator configuration overrides.",
                 "decode" to
@@ -166,16 +171,19 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                         "Optional compound variant when prefix is omitted or null; must be empty " +
                         "for blends; transformer name when prefix is \".t\" (required and non-empty).",
                     "dose" to
-                        "Required and positive when prefix is not \".t\" (compound or blend); " +
-                        "ignored for transformers.",
+                        "Required and finite positive when prefix is not \".t\" (compound or blend), " +
+                        "at most ${limits.maxAdminDoseMilligrams} mg; ignored for transformers.",
                     "start" to
-                        "Duration string; must represent a nonnegative duration. ISO-8601 or other " +
-                        "supported duration formats (for example \"1h 30m\") are accepted.",
+                        "Duration string; must represent a finite nonnegative duration. The " +
+                        "transcoded start plus duration must fit within " +
+                        "${limits.maxTimelineTicks} ticks.",
                     "duration" to
-                        "Duration string; must represent a positive duration. ISO-8601 or other " +
-                        "supported duration formats (for example \"1h 30m\") are accepted.",
+                        "Duration string; must represent a finite positive duration. The " +
+                        "transcoded start plus duration must fit within " +
+                        "${limits.maxTimelineTicks} ticks.",
                     "freqName" to
-                        "A valid FrequencyName string (non-empty); must exist in the frequencies data.",
+                        "A valid FrequencyName string (non-empty); must exist in the frequencies " +
+                        "data and have at most ${limits.maxFrequencyValues} values.",
                     "group" to
                         "Reducer group. -1 assigns the next group in the sequence starting from 1 " +
                         "that is not already claimed by a preceding entry, -2 copies the " +
@@ -184,7 +192,9 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                     "doseRamp" to
                         "Optional dose ramping specification; only valid for compounds and blends. " +
                         "When present, addDose must be finite and non-zero (positive to ramp up, " +
-                        "negative to ramp down).",
+                        "negative to ramp down), with magnitude at most " +
+                        "${limits.maxAdminDoseMilligrams} mg; every generated administration dose " +
+                        "must also satisfy the dose and effective-tail limits.",
                 )
 
             schema.title == "Data" -> schema.updatePropertyDescriptions(
@@ -200,22 +210,25 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                         "concentration (tCmax)."
                 )
                 .updatePropertyDescriptions(
-                    "halfLife" to "Half-life duration string; must be positive.",
+                    "halfLife" to "Half-life duration string; must be finite, positive and at most " +
+                        "${limits.maxHalfLife}.",
                     "pctActive" to "Percent active dose; value in (0.0, 1.0].",
                     "note" to "Miscellaneous note.",
                     "tCmax" to "Optional time to peak concentration duration string; must be " +
-                        "nonnegative. Defaults to zero (immediate peak).",
+                        "finite, nonnegative and at most ${limits.maxEffectiveTailWall}. " +
+                        "Defaults to zero (immediate peak).",
                 )
 
             // The component is still titled with its pre-rename generic name at this point.
             schema.title in setOf("ProxyMap<CompoundInfo>", "ProxyMapOfCompoundInfo") -> schema
                 .withDescription("Partial CompoundInfo update; omitted fields are unchanged.")
                 .updatePropertyDescriptions(
-                    "halfLife" to "Half-life duration string; must be positive.",
+                    "halfLife" to "Half-life duration string; must be finite, positive and at most " +
+                        "${limits.maxHalfLife}.",
                     "pctActive" to "Percent active dose; value in (0.0, 1.0].",
                     "note" to "Miscellaneous note.",
                     "tCmax" to "Optional time to peak concentration duration string; must be " +
-                        "nonnegative.",
+                        "finite, nonnegative and at most ${limits.maxEffectiveTailWall}.",
                 )
 
             schema.title == "BlendValue" -> schema
@@ -254,7 +267,8 @@ private fun OpenApiDoc.describeSchemas(): OpenApiDoc {
                         "between doses."
                 )
                 .updatePropertyDescriptions(
-                    "values" to "Durations between doses; each must be positive.",
+                    "values" to "Durations between doses; each must be finite and positive; at " +
+                        "most ${limits.maxFrequencyValues} values.",
                 )
 
             schema.title == "RampedDose" -> schema
@@ -426,7 +440,14 @@ private fun Operation.describeOperation(path: String, method: String): Operation
             it.describeArrayItems("A transformer frequency name (FrequencyName).")
         }
 
-        "/api/calc" to "post" -> withParameters.updateResponseSchema(200) {
+        "/api/calc" to "post" -> withParameters.updateRequestBodySchema {
+            it.copy(
+                description = "Calculation request. Requests exceeding the configured resource " +
+                    "limits (entries, decoded cycles, timeline ticks, frequency values, ramp " +
+                    "administrations, dose/half-life/effective-tail envelope, last-release, " +
+                    "output points or computed work) are rejected with 400 Bad Request."
+            )
+        }.updateResponseSchema(200) {
             it.copy(
                 description = "Map from result series name (key) to its [XYList](#/components/schemas/XYList) (value). The " +
                     "`xType` discriminator selects the concrete XYList variant."

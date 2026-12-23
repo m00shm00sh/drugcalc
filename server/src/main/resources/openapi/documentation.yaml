@@ -549,7 +549,8 @@ paths:
   /api/calc:
     post:
       summary: Evaluate a cycle
-      description: Evaluates a cycle given optional auxiliary data and config overrides
+      description: Evaluates a cycle given optional auxiliary data and config overrides.
+        Requests exceeding configured resource limits are rejected with 400 Bad Request.
       requestBody:
         content:
           application/json:
@@ -609,7 +610,8 @@ components:
       properties:
         halfLife:
           type: string
-          description: Half-life duration string; must be positive.
+          description: Half-life duration string; must be finite, positive and at most
+            30d.
         pctActive:
           type: number
           description: Percent active dose; value in (0.0, 1.0].
@@ -619,7 +621,7 @@ components:
         tCmax:
           type: string
           description: Optional time to peak concentration duration string; must be
-            nonnegative. Defaults to zero (immediate peak).
+            finite, nonnegative and at most 300d. Defaults to zero (immediate peak).
     BlendValue:
       type: object
       title: BlendValue
@@ -651,7 +653,8 @@ components:
       properties:
         values:
           type: array
-          description: Durations between doses; each must be positive.
+          description: Durations between doses; each must be finite and positive;
+            at most 16 values.
           items:
             type: string
     Data:
@@ -697,7 +700,8 @@ components:
       properties:
         halfLife:
           type: string
-          description: Half-life duration string; must be positive.
+          description: Half-life duration string; must be finite, positive and at most
+            30d.
         note:
           type: string
           description: Miscellaneous note.
@@ -707,7 +711,7 @@ components:
         tCmax:
           type: string
           description: Optional time to peak concentration duration string; must be
-            nonnegative.
+            finite, nonnegative and at most 300d.
     RampedDose:
       type: object
       nullable: true
@@ -722,7 +726,9 @@ components:
         addDose:
           type: number
           description: Amount to add per ramp interval, in milligrams; must be finite
-            and non-zero. May be positive (ramp up) or negative (ramp down).
+            and non-zero, with magnitude at most 10000.0 mg. May be positive (ramp
+            up) or negative (ramp down); every generated administration dose must also
+            satisfy the dose and effective-tail limits.
         addFreqName:
           type: string
           description: Ramp interval frequency name; must be a valid FrequencyName
@@ -756,20 +762,20 @@ components:
         dose:
           type: number
           nullable: true
-          description: Required and positive when prefix is not ".t" (compound or
-            blend); ignored for transformers.
+          description: Required and finite positive when prefix is not ".t" (compound
+            or blend), at most 10000.0 mg; ignored for transformers.
         start:
           type: string
-          description: Duration string; must represent a nonnegative duration. ISO-8601
-            or other supported duration formats (for example "1h 30m") are accepted.
+          description: Duration string; must represent a finite nonnegative duration.
+            The transcoded start plus duration must fit within 6400 ticks.
         duration:
           type: string
-          description: Duration string; must represent a positive duration. ISO-8601
-            or other supported duration formats (for example "1h 30m") are accepted.
+          description: Duration string; must represent a finite positive duration.
+            The transcoded start plus duration must fit within 6400 ticks.
         freqName:
           type: string
           description: A valid FrequencyName string (non-empty); must exist in the
-            frequencies data.
+            frequencies data and have at most 16 values.
         group:
           type: integer
           description: Reducer group. -1 assigns the next group in the sequence starting
@@ -811,7 +817,8 @@ components:
         cutoffMilligrams:
           type: number
           description: Do not evaluate further decay of compound once active dose
-            is below this number. Must be a positive number.
+            is below this number. Must be a finite number within 1.0E-4..10000.0
+            mg.
           minimum: 0.0
           exclusiveMinimum: true
         doLambdaDoseCorrection:
@@ -822,8 +829,8 @@ components:
         tickDuration:
           type: string
           description: The duration that is elapsed between two consecutive dose values.
-            Must represent a positive duration; ISO-8601 or other supported duration
-            formats (for example "1h 30m") are accepted.
+            Must represent a positive duration within 1m..30d; ISO-8601 or other supported
+            duration formats (for example "1h 30m") are accepted.
           format: duration
     CycleRequest:
       type: object
@@ -833,7 +840,8 @@ components:
       properties:
         cycle:
           type: array
-          description: Cycle steps to evaluate; must be non-empty.
+          description: Cycle steps to evaluate; must be non-empty and contain at most
+            128 entries.
           items:
             $ref: "#/components/schemas/CycleDescription"
         data:

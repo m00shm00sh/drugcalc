@@ -168,10 +168,14 @@ data class CycleDescription(
             "empty compoundName"
         }
         when (prefix) {
-            PREFIX_COMPOUND, PREFIX_BLEND ->
+            PREFIX_COMPOUND, PREFIX_BLEND -> {
                 require(dose?.takeIf { it > 0.0 } != null) {
                     "missing or nonpositive dose"
                 }
+                require(dose.isFinite()) {
+                    "non-finite dose"
+                }
+            }
             PREFIX_TRANSFORMER -> {
                 require(doseRamp == null) {
                     "doseRamp not allowed for transformer"
@@ -179,8 +183,14 @@ data class CycleDescription(
             }
         }
 
+        require(start.isFinite()) {
+            "non-finite start"
+        }
         require(!start.isNegative()) {
             "negative start"
+        }
+        require(duration.isFinite()) {
+            "non-finite duration"
         }
         require(duration.isPositive()) {
             "nonpositive duration"
@@ -223,8 +233,14 @@ data class Config(
     val doLambdaDoseCorrection: Boolean = false,
 ) {
     init {
+        require(tickDuration.isFinite()) {
+            "non-finite tickDuration"
+        }
         require(tickDuration.isPositive()) {
             "nonpositive tickDuration"
+        }
+        require(cutoffMilligrams.isFinite()) {
+            "non-finite cutoff"
         }
         require(cutoffMilligrams > 0.0) {
             "nonpositive cutoff"

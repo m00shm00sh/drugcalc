@@ -17,9 +17,12 @@ import kotlin.time.toDuration
  * @see CalcConfig
  * @throws IllegalArgumentException if a transformer is invalid
  */
-suspend fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): CycleResult<XYList.OfRaw> {
+suspend fun evaluateDecodedCycle(
+    cycle: CycleCalculation, config: CalcConfig, limits: CalcLimits = CalcLimits.DEFAULT,
+): CycleResult<XYList.OfRaw> {
+    validateEvaluationLimits(mapOf(0 to cycle), config, limits)
     val reducedCycles: Map<CompoundBase, List<Double>> =
-        evaluateAndReduceCompoundCycles(cycle.compounds, config)
+        evaluateAndReduceCompoundCycles(cycle.compounds, config, limits, prevalidated = true)
 
     currentCoroutineContext().ensureActive()
     val transformVals: Map<String, List<RangeValue<Double, Int>>> =
@@ -52,28 +55,29 @@ suspend fun evaluateDecodedCycle(cycle: CycleCalculation, config: CalcConfig): C
  * m: Map<String, List<Double>>, where the key is the active compound name and the value is a list where each index is
  * time past zero and the value at that index is the total dose at that time.
  */
-internal suspend fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>, config: CalcConfig)
-: Map<CompoundBase, List<Double>> {
+internal suspend fun evaluateAndReduceCompoundCycles(
+    cycles: List<DecodedCycle>, config: CalcConfig,
+    limits: CalcLimits = CalcLimits.DEFAULT, prevalidated: Boolean = false,
+): Map<CompoundBase, List<Double>> {
     currentCoroutineContext().ensureActive()
+    if (cycles.isEmpty()) return emptyMap()
+    if (!prevalidated) {
+        validateEvaluationLimits(mapOf(0 to CycleCalculation(cycles)), config, limits)
+    }
     val allCycles: Map<CompoundBase, MutableList<OffsetList<Double>>> =
         buildMap {
             for (decodedCycle in cycles) {
-                val dose = checkNotNull(decodedCycle.dose)
-                val halfLife = checkNotNull(decodedCycle.halfLife)
-                val correctedDose =
-                    if (config.doLambdaDoseCorrection) {
-                        /* The original formula with the lambda correction of dose scales halfLife to days instead of
-                         * tickDurations. Rescale halfLife from @TimeTickScaled to days to reproduce "traditional"
-                         * behavior.
-                         */
-                        val lambda = ln(2.0) /
-                                (halfLife * (config.tickDuration / (1).toDuration(DurationUnit.DAYS)))
-                        dose * min(lambda, 1.0)
-                    } else
-                        dose
+                currentCoroutineContext().ensureActive()
+                val correctedDose = correctedDose(decodedCycle, config)
                 val cycleVals = compoundCycle(
-                        correctedDose, halfLife, decodedCycle.duration, decodedCycle.freqs,
-                        config.cutoffMilligrams, decodedCycle.tCmax)
+                        correctedDose,
+                        checkNotNull(decodedCycle.halfLife),
+                        decodedCycle.duration,
+                        decodedCycle.freqs,
+                        config.cutoffMilligrams,
+                        decodedCycle.tCmax,
+                        limits,
+                )
                 if (cycleVals.isEmpty()) continue
                 getOrPut(CompoundBase(decodedCycle.compound)) { mutableListOf() }
                     .add(cycleVals.toOffsetList(decodedCycle.start))
@@ -97,19 +101,42 @@ internal suspend fun evaluateAndReduceCompoundCycles(cycles: List<DecodedCycle>,
  * @param tCmax time to peak concentration, in time ticks; nonnegative
  */
 private suspend fun compoundCycle(
-    dose: Double,
-    halfLife: Double,
-    duration: Int,
-    redosingFrequencies: List<Int>,
-    cutoff: Double,
-    tCmax: Double = 0.0
+    dose: Double, halfLife: Double, duration: Int, redosingFrequencies: List<Int>,
+    cutoff: Double, tCmax: Double = 0.0, limits: CalcLimits = CalcLimits.DEFAULT,
 ): List<Double> {
     if (dose <= cutoff) return emptyList()
 
-    // evaluate exponential decay until the released dose is below the cutoff
-    val lastRelease: Int = ceil(tCmax + releaseInv(dose, cutoff, halfLife)).toInt()
-
+    // evaluate exponential decay until the released dose is below the cutoff.
+    // validation happens before any large allocation.
+    val lastRelease: Int = computeLastReleaseTicks(
+        dose = dose,
+        halfLife = halfLife,
+        cutoff = cutoff,
+        tCmax = tCmax,
+        maxTicks = limits.maxLastReleaseTicks,
+        context = "decoded cycle",
+    )
     if (lastRelease <= 0) return emptyList()
+
+    val (administrationCount, lastAdministrationOffset) =
+        countAdministrationsAndLastOffset(duration, redosingFrequencies)
+    if (lastRelease.toLong() != 0L &&
+        administrationCount > limits.maxComputedWork / lastRelease.toLong()
+    ) {
+        throw CalcLimitException(
+            "administration work $administrationCount x $lastRelease exceeds maximum " +
+                "${limits.maxComputedWork}"
+        )
+    }
+    val outputLength = lastAdministrationOffset + lastRelease.toLong()
+    if (outputLength > limits.maxOutputPoints) {
+        throw CalcLimitException(
+            "output length $outputLength exceeds maximum ${limits.maxOutputPoints}"
+        )
+    }
+    if (outputLength > Int.MAX_VALUE) {
+        throw CalcLimitException("output length $outputLength exceeds Int range")
+    }
 
     // evaluate the values for one iteration and then reference them during shift and sum
     currentCoroutineContext().ensureActive()
@@ -122,14 +149,15 @@ private suspend fun compoundCycle(
     currentCoroutineContext().ensureActive()
     val toReduce = buildList {
         val freqIter = redosingFrequencies.circularIterator()
-        var timeAfterStart = 0
-        while (timeAfterStart <= duration) {
-            add(OffsetList(timeAfterStart, oneIter))
-            timeAfterStart += freqIter.next()
+        var timeAfterStart = 0L
+        val durationLong = duration.toLong()
+        while (timeAfterStart <= durationLong) {
+            add(OffsetList(timeAfterStart.toInt(), oneIter))
+            timeAfterStart += freqIter.next().toLong()
         }
     }
 
-    val reduced = reducer(toReduce, toReduce.last().offset + lastRelease)
+    val reduced = reducer(toReduce, outputLength.toInt())
     currentCoroutineContext().ensureActive()
     return reduced
 }
@@ -149,19 +177,4 @@ private fun release(dose: Double, t: Int, halfLife: Double, tCmax: Double = 0.0)
         dose * (t / tCmax)
     else
         dose * exp(-(t - tCmax) * lambda)
-}
-
-/** Calculate inverse of release for `t` parameter.
- *
- * Let R(t) = release(dose, t, compound).
- * This function will solve for some t = R_inv(release) such that R(R_inv(release)) == release.
- *
- * @param dose dosage, in milligrams; positive
- * @param mgReleased dosage released at `t` to be found, in milligrams; positive
- * @param halfLife compound half life, in time ticks
- * @return time in time ticks after administration such that active dose is [mgReleased]
- */
-private fun releaseInv(dose: Double, mgReleased: Double, halfLife: Double): Double {
-    val lambda: Double = ln(2.0) / halfLife
-    return ln(mgReleased / dose) / -lambda
 }

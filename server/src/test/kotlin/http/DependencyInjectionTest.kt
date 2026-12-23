@@ -8,6 +8,7 @@ import com.moshy.drugcalc.server.http.user.UserService
 import com.moshy.drugcalc.server.http.util.Sha256PasswordHasher
 import com.moshy.drugcalc.server.io.JsonWithLenientIsoDuration
 import com.moshy.drugcalc.server.util.AppConfig
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import com.moshy.drugcalc.types.datasource.DBConfig
 import com.moshy.drugcalc.types.datasource.DataSourceDelegate
 import com.moshy.drugcalc.types.datasource.DrugCalcDataSource
@@ -42,6 +43,8 @@ internal class DependencyInjectionTest {
             assertSame(config.flags, dependencies.resolve<AppConfig.DevFlags>())
             assertSame(config.http.limits, dependencies.resolve<AppConfig.Http.Limits>())
             assertSame(config.jwt, dependencies.resolve<AppConfig.Jwt>())
+            assertSame(CalcLimits.DEFAULT, dependencies.resolve<CalcLimits>())
+            assertSame(CalcLimits.DEFAULT, dependencies.resolve<CalcLimits>())
 
             val json = dependencies.resolve<Json>()
             assertSame(JsonWithLenientIsoDuration, json)
