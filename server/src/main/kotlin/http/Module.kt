@@ -8,6 +8,7 @@ import com.moshy.drugcalc.server.http.routing.configureApiRoutes
 import com.moshy.drugcalc.server.http.user.*
 import com.moshy.drugcalc.server.io.JsonWithLenientIsoDuration
 import com.moshy.drugcalc.server.util.*
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import com.moshy.drugcalc.types.datasource.DBConfig
 import com.moshy.drugcalc.types.datasource.DataSourceDelegate
 import com.moshy.drugcalc.types.datasource.DrugCalcDataSource
@@ -51,6 +52,8 @@ internal fun Application.configureModule(
 
         configureDependencies()
 
+        provideIfAbsent<CalcLimits> { CalcLimits.DEFAULT }
+
         if (config.metrics.enabled) {
             provideIfAbsent<PrometheusMeterRegistry> {
                 PrometheusMeterRegistry(PrometheusConfig.DEFAULT).also {
@@ -87,7 +90,11 @@ internal fun Application.configureModule(
             )
         }
         provideIfAbsent<Evaluator> {
-            Evaluator(resolve<Evaluator.Config>(), meterRegistry = resolve<MeterRegistry?>())
+            Evaluator(
+                resolve<Evaluator.Config>(),
+                meterRegistry = resolve<MeterRegistry?>(),
+                limits = resolve<CalcLimits>(),
+            )
         }
         provideIfAbsent<JwtService> {
             JwtService(resolve<AppConfig.Jwt>(), resolve<UserService>())

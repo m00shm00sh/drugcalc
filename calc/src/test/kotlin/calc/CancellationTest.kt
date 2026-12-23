@@ -1,6 +1,7 @@
 package com.moshy.drugcalc.calc.calc
 
 import com.moshy.drugcalc.calc.datacontroller.Decoder
+import com.moshy.drugcalc.calctest.TestCalcLimits
 import com.moshy.drugcalc.types.calccommand.*
 import com.moshy.drugcalc.types.dataentry.*
 import kotlinx.coroutines.*
@@ -30,7 +31,7 @@ internal class CancellationTest {
     fun `evaluateDecodedCycle checks cancellation`() = runBlocking<Unit> {
         assertThrows<TimeoutCancellationException> {
             withTimeout(5.milliseconds) {
-                evaluateDecodedCycle(heavyCycle, config)
+                evaluateDecodedCycle(heavyCycle, config, TestCalcLimits.PERMISSIVE)
             }
         }
     }
@@ -69,21 +70,27 @@ internal class CancellationTest {
         )
         assertThrows<TimeoutCancellationException> {
             withTimeout(5.milliseconds) {
-                Decoder(config, data).decode(cycle)
+                Decoder(config, data, limits = TestCalcLimits.PERMISSIVE).decode(cycle)
             }
         }
     }
 
     @Test
     fun `evaluator converts its timeout into CalculationTimeoutException`() = runBlocking {
-        val evaluator = Evaluator(Evaluator.Config(nThreads = 1, timeout = 5.milliseconds))
+        val evaluator = Evaluator(
+            Evaluator.Config(nThreads = 1, timeout = 5.milliseconds),
+            limits = TestCalcLimits.PERMISSIVE,
+        )
         val ex = runCatching { evaluator.evaluateCycle(heavyCycle, config) }.exceptionOrNull()
         assertTrue(ex is CalculationTimeoutException, "unexpected exception: $ex")
     }
 
     @Test
     fun `evaluation stops promptly on caller cancellation`() = runBlocking {
-        val evaluator = Evaluator(Evaluator.Config(nThreads = 1, timeout = 30.seconds))
+        val evaluator = Evaluator(
+            Evaluator.Config(nThreads = 1, timeout = 30.seconds),
+            limits = TestCalcLimits.PERMISSIVE,
+        )
         val ex = runCatching {
             withTimeout(5.milliseconds) { evaluator.evaluateCycle(heavyCycle, config) }
         }.exceptionOrNull()

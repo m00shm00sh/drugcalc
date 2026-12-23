@@ -4,6 +4,7 @@ import com.moshy.drugcalc.common.CacheEvictionPolicy
 import com.moshy.drugcalc.common.BoundThreadpoolDispatcher
 import com.moshy.drugcalc.common.metrics.addCounter
 import com.moshy.drugcalc.common.metrics.recordDuration
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import com.moshy.drugcalc.types.calccommand.Config as CalcConfig
 import com.moshy.drugcalc.types.calccommand.CycleResult
 import com.moshy.drugcalc.types.calccommand.XYList
@@ -18,6 +19,7 @@ class Evaluator(
     policy: Config,
     private val dispatcher: CoroutineContext = BoundThreadpoolDispatcher(policy.nThreads),
     private val meterRegistry: MeterRegistry? = null,
+    private val limits: CalcLimits = CalcLimits.DEFAULT,
 ) {
     val timeout: Duration = policy.timeout
 
@@ -26,12 +28,13 @@ class Evaluator(
     suspend fun evaluateCycle(cycles: Map<Int, CycleCalculation>, config: CalcConfig)
     : CycleResult<XYList.OfRaw> =
         meterRegistry.recordDuration("drugcalc.calc.evaluate") {
+            validateEvaluationLimits(cycles, config, limits)
             val result = withTimeoutOrNull(timeout) {
                 withContext(dispatcher) {
                     cycles.entries
                         .map { (group, calculation) ->
                             currentCoroutineContext().ensureActive()
-                            group to evaluateDecodedCycle(calculation, config)
+                            group to evaluateDecodedCycle(calculation, config, limits)
                         }
                         .flatMap { (group, evaluated) ->
                             evaluated.entries.map { (compound, values) ->

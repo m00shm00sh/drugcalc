@@ -157,6 +157,40 @@ the previous page) and `limit` (page size; defaults to 20, clamped to the config
   `drugcalc_pagination_nopage_allowed_total`. `from` and `limit` are ignored when `nopage` is
   active for an admin.
 
+## Calculation limits
+`POST /api/calc` is unauthenticated, so calculation work is bounded before derived collections are
+allocated. The deployed defaults live in `CalcLimits.DEFAULT` (`sharedTypes`):
+
+| Limit | Default | Effect |
+|---|---:|---|
+| `maxCycleEntries` | 128 | Maximum `CycleRequest.cycle` entries per request |
+| `maxDecodedCycles` | 512 | Maximum decoded cycles after blend expansion and ramp grouping |
+| `maxTimelineTicks` | 6,400 | Maximum `start`, `duration`, `start + duration`, and frequency interval ticks |
+| `maxTCmaxTicks` | 2,000 | Maximum compound `tCmax` in ticks |
+| `min/maxTickDuration` | 1 min .. 30 days | Valid `Config.tickDuration` range; durations must be exact multiples |
+| `min/maxCutoffMilligrams` | 1e-4 .. 1e4 | Valid `Config.cutoffMilligrams` range |
+| `maxFrequencyValues` | 16 | Maximum values in an input `FrequencyValue` list |
+| `maxRampAdministrations` | 6,400 | Maximum ramp administrations generated across the request |
+| `maxLastReleaseTicks` | 8,000 | Maximum per-administration decay tail in ticks |
+| `maxOutputPoints` | 64,000 | Maximum total computed output cells across all result series |
+| `maxComputedWork` | 16,000,000 | Estimated total work: administrations × tail, reductions, transformer scans |
+| `maxEffectiveTailWall` | 300 days | Wall-clock cap on `tCmax + halfLife × log2(dose/cutoff)` |
+| `maxHalfLife` | 30 days | Maximum compound half-life |
+| `maxAdminDoseMilligrams` | 10,000 | Absolute per-administration dose backstop |
+
+Resource limit violations throw `CalcLimitException` (an `IllegalArgumentException`), which the HTTP
+layer maps to `400 Bad Request`; the `1 MiB` request-body cap remains the only `413 Payload Too
+Large` path. The decoder validates bounds before allocating reduction/ramp/output structures, and
+the evaluator also preflights total output and work across every group, compound, and transformer.
+The effective-tail formula means generous absolute doses are only usable with shorter half-lives;
+long half-lives shrink the permitted dose exponentially.
+
+If these become deployment-tunable later, keep structural/finiteness invariants in the model and
+resource checks in preflight: the effective limits should be passed as a DI singleton
+(`CalcLimits`) so constrained deployments and permissive test/performance profiles (for example
+`TestCalcLimits.PERMISSIVE`) can be selected without making permissive limits reachable from
+production input.
+
 ## Building
 Gradle is configured with the following tasks:
 

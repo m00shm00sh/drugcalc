@@ -19,12 +19,14 @@ internal class CalcPostRoute
 internal fun Route.configureCalcRoutes() {
     val controller: DataController by dependencies
     val evaluator: Evaluator by dependencies
+    val limits: CalcLimits by dependencies
     post<CalcPostRoute, CycleRequest, CycleResult<XYList>> { _, req ->
-        val resolved = controller.resolveNamesForCycle(req.cycle, req.data)
         val config = Config().run {
             req.config?.let { this + it } ?: this
         }
-        val decoder = Decoder(config, resolved)
+        validateCycleRequestLimits(req, config, limits)
+        val resolved = controller.resolveNamesForCycle(req.cycle, req.data)
+        val decoder = Decoder(config, resolved, limits = limits)
         val toCalc = decoder.decode(req.cycle)
 
         val result = evaluator.evaluateCycle(toCalc, config)
@@ -33,6 +35,7 @@ internal fun Route.configureCalcRoutes() {
         req.decode.decodeGivenConfig(result, config) as CycleResult<XYList>
     }.describe {
         summary = "Evaluate a cycle"
-        description = "Evaluates a cycle given optional auxiliary data and config overrides"
+        description = "Evaluates a cycle given optional auxiliary data and config overrides. " +
+            "Requests exceeding configured resource limits are rejected with 400 Bad Request."
     }
 }
