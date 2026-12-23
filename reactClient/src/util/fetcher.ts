@@ -1,10 +1,5 @@
 import { z } from 'zod'
-import {
-    abortReason,
-    cancellationError,
-    createAbortError,
-    throwIfAborted,
-} from './abort'
+import { abortReason, cancellationError, createAbortError, throwIfAborted } from './abort'
 import type { ValueOrSupplier } from './filter-setif'
 import type { Nullable } from './util'
 
@@ -15,6 +10,45 @@ export type FetchOptions = {
 }
 
 export const DEFAULT_FETCH_TIMEOUT_MS = 30_000
+
+export class RateLimitError extends Error {
+    readonly retryAfterMs: number | null
+    readonly limit: number | null
+    readonly remaining: number | null
+
+    constructor(
+        message: string,
+        retryAfterMs: number | null,
+        limit: number | null,
+        remaining: number | null,
+    ) {
+        super(message)
+        this.name = 'RateLimitError'
+        this.retryAfterMs = retryAfterMs
+        this.limit = limit
+        this.remaining = remaining
+    }
+}
+
+function parseCountHeader(headers: Headers | undefined, name: string): number | null {
+    const raw = headers?.get(name)
+    if (raw == null || raw.trim() === '') return null
+    const n = Number(raw)
+    return Number.isInteger(n) && n >= 0 ? n : null
+}
+
+function rateLimitError(response: Response, message: string): RateLimitError {
+    const retryRaw = response.headers?.get('Retry-After')
+    const retrySeconds = retryRaw == null || retryRaw.trim() === '' ? NaN : Number(retryRaw)
+    const retryAfterMs =
+        Number.isFinite(retrySeconds) && retrySeconds >= 0 ? retrySeconds * 1000 : null
+    return new RateLimitError(
+        message,
+        retryAfterMs,
+        parseCountHeader(response.headers, 'X-RateLimit-Limit'),
+        parseCountHeader(response.headers, 'X-RateLimit-Remaining'),
+    )
+}
 
 async function withFetchSignal<R>(
     options: FetchOptions | undefined,
@@ -28,14 +62,19 @@ async function withFetchSignal<R>(
     externalSignal?.addEventListener('abort', forwardAbort, { once: true })
 
     const timeoutMs = options?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
-    const timeoutID = timeoutMs > 0
-        ? setTimeout(
-            () => controller.abort(
-                createAbortError(`Request timed out after ${timeoutMs}ms`, 'TimeoutError')
-            ),
-            timeoutMs,
-        )
-        : undefined
+    const timeoutID =
+        timeoutMs > 0
+            ? setTimeout(
+                () =>
+                    controller.abort(
+                        createAbortError(
+                            `Request timed out after ${timeoutMs}ms`,
+                            'TimeoutError',
+                        ),
+                    ),
+                timeoutMs,
+            )
+            : undefined
 
     try {
         return await new Promise<R>((resolve, reject) => {
@@ -61,8 +100,7 @@ async function withFetchSignal<R>(
             )
         })
     } finally {
-        if (timeoutID !== undefined)
-            clearTimeout(timeoutID)
+        if (timeoutID !== undefined) clearTimeout(timeoutID)
         externalSignal?.removeEventListener('abort', forwardAbort)
     }
 }
@@ -111,6 +149,8 @@ export async function fetchJson<T extends object, ZT extends z.ZodType<T> = z.Zo
         throwIfAborted(signal)
 
         if (!response.ok && response.status !== 404) {
+            if (response.status === 429)
+                throw rateLimitError(response, `couldn't fetch ${relativeLink}: 429`)
             throw Error(`couldn't fetch ${relativeLink}: ${response.status}`)
         }
         if (response.status === 404) {
@@ -144,6 +184,8 @@ export async function postJson<R, T extends object, ZT extends z.ZodType<R> = z.
         })
         throwIfAborted(signal)
         if (!response.ok) {
+            if (response.status === 429)
+                throw rateLimitError(response, `couldn't post ${relativeLink}: 429`)
             throw Error(`couldn't post ${relativeLink}: ${response.status}`)
         }
         if (<unknown>responseSchema === NO_RESPONSE) {
@@ -163,15 +205,14 @@ export async function del(
     bearer: string,
     options?: FetchOptions,
 ): Promise<boolean> {
-    if (!bearer)
-        throw Error(`missing bearer`)
+    if (!bearer) throw Error(`missing bearer`)
     return await withFetchSignal(options, async (signal) => {
         let response: Response
         try {
             response = await fetch(relativeLink, {
                 method: 'DELETE',
                 headers: {
-                    'Authorization': `Bearer ${bearer}`
+                    Authorization: `Bearer ${bearer}`,
                 },
                 signal,
             })
@@ -183,8 +224,9 @@ export async function del(
         }
         throwIfAborted(signal)
         if (!response.ok) {
-            if (response.status === 404)
-                return false
+            if (response.status === 404) return false
+            if (response.status === 429)
+                throw rateLimitError(response, `couldn't delete ${relativeLink}: 429`)
             throw Error(`couldn't delete ${relativeLink}: ${response.status}`)
         }
         await response.text()

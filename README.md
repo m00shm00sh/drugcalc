@@ -178,7 +178,10 @@ and schedule chunks.
 
 Efficient large-scale bulk import is **not implemented** until an API-key system for bulk operations
 is in place; the normal admin JWT/client buckets are intentionally conservative for interactive
-edits.
+edits. `cmdClient` implements chunked section pushes for pending data (frequencies, then compounds,
+then blends), chunked compound updates, and bounded retry/abort for bulk deletes; `reactClient`
+implements chunked editor saves from right to left and bounded retry/abort for per-item deletes,
+keeping unsucceeded items pending for a later retry.
 
 ## Pagination
 The list endpoints (`GET /api/data/compounds`, `/api/data/compounds/{compound}` for variants,

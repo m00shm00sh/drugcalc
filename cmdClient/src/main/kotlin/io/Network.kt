@@ -8,6 +8,8 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.io.IOException
 import java.util.EnumSet
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @JvmName($$"doRequest$noResponse")
 internal suspend inline fun AppState.doRequest(
@@ -120,6 +122,8 @@ private suspend fun HttpResponse.successOrThrow(accept: Array<out HttpStatusCode
     if (status in accept)
         return
     val msg = bodyAsText()
+    if (status == HttpStatusCode.TooManyRequests)
+        throw rateLimitedException(headers, msg)
     val thrower: (String) -> Exception = when (status) {
         HttpStatusCode.BadRequest -> { s -> IllegalArgumentException(s) }
         HttpStatusCode.Unauthorized -> { s -> AuthenticationFailure(s) }
@@ -132,3 +136,27 @@ private suspend fun HttpResponse.successOrThrow(accept: Array<out HttpStatusCode
 }
 
 internal class AuthenticationFailure(s: String = ""): RuntimeException(s)
+
+internal class RateLimitedException(
+    val retryAfter: Duration?,
+    val limit: Int?,
+    val remaining: Int?,
+    message: String,
+) : RuntimeException(
+    buildString {
+        append("request: ")
+        append(message.ifBlank { "rate limited" })
+        retryAfter?.let { append(" (retry after ${it.inWholeSeconds}s)") }
+    }
+)
+
+internal fun rateLimitedException(headers: Headers, message: String) =
+    RateLimitedException(
+        retryAfter = headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.seconds,
+        limit = headers[HEADER_RATE_LIMIT]?.toIntOrNull(),
+        remaining = headers[HEADER_RATE_REMAINING]?.toIntOrNull(),
+        message = message,
+    )
+
+private const val HEADER_RATE_LIMIT = "X-RateLimit-Limit"
+private const val HEADER_RATE_REMAINING = "X-RateLimit-Remaining"

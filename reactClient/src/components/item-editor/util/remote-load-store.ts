@@ -9,10 +9,17 @@ import type {
     UseFormReturn,
 } from 'react-hook-form'
 import type { Selectable } from '../../../types/Selectable'
-import { del, NO_RESPONSE, postJson } from '../../../util/fetcher'
-import type { Invalidatable } from '../../../util/cache'
-import { type Nullable, requireTrue } from '../../../util/util'
 import { awaitAllWithBackpressure, toThunk } from '../../../util/awaitAllWithBackpressure'
+import {
+    type BulkRetryOptions,
+    type BulkRetryStop,
+    formatBulkStop,
+    retryRateLimited,
+    sendChunksRightToLeft,
+} from '../../../util/bulkRetry'
+import type { Invalidatable } from '../../../util/cache'
+import { del, NO_RESPONSE, postJson } from '../../../util/fetcher'
+import { type Nullable, requireTrue } from '../../../util/util'
 
 type RHFKey1<FormContainer> = keyof FormContainer & ArrayPath<FormContainer>
 type RHFKey<FormContainer> = RHFKey1<FormContainer> & Path<FormContainer>
@@ -29,11 +36,10 @@ export function selectedItemsFromRemoteFormLoader<
     updater: UseFieldArrayUpdate<FormContainer, typeof arrayKey>,
     concurrencyLimit: number = 2,
 ): () => Promise<void> {
-
     const loader = async (data: FormRow[]): Promise<readonly Nullable<FormRow>[]> =>
         awaitAllWithBackpressure(
             data.map((e) => (e.selected ? () => fetchDetailsOrUndefined(e) : toThunk(e))),
-            concurrencyLimit
+            concurrencyLimit,
         )
 
     const lastComponent = (s: string) => s.substring(s.lastIndexOf('.') + 1)
@@ -76,24 +82,34 @@ export function selectedItemsToRemoteSender<
     setLocalStorage: (map: SetStateAction<RequestBody>) => void,
     toRemote: boolean,
     auth: Nullable<string>,
+    retryOptions: BulkRetryOptions = {},
 ): (rows: Row[]) => Promise<void> {
     return async (rows: Row[]) => {
         const { setError } = formMethods
         const selectedRows = rows
             .map((e, i) => [e, i] as [Row, number])
-            .filter((e) => (!toRemote || e[0].selected))
-        const map = mapEncoder(selectedRows.map(e => e[0]))
+            .filter((e) => !toRemote || e[0].selected)
         if (toRemote) {
             requireTrue(!!auth, 'specify auth token')
-            try {
-                await postJson(postEndpoint, NO_RESPONSE, map, {
-                    Authorization: `Bearer ${auth}`,
-                })
-                remover(selectedRows.map(e => e[1]))
-            } catch (e) {
-                if (e instanceof Error) setError(arrayKey, { message: e.message })
+            const result = await sendChunksRightToLeft(
+                selectedRows.map(([value, index]) => ({ value, index })),
+                async (chunkRows) => {
+                    const map = mapEncoder(chunkRows)
+                    await postJson(postEndpoint, NO_RESPONSE, map, {
+                        Authorization: `Bearer ${auth}`,
+                    })
+                },
+                remover,
+                retryOptions,
+            )
+            if (result.stop !== null) {
+                const prefix =
+                    result.applied > 0
+                        ? `partial: applied ${result.applied}, remaining ${result.remaining}; `
+                        : ''
+                setError(arrayKey, { message: prefix + formatBulkStop(result.stop) })
             }
-        } else setLocalStorage(map)
+        } else setLocalStorage(mapEncoder(selectedRows.map((e) => e[0])))
     }
 }
 
@@ -110,23 +126,40 @@ export function selectedItemsOnRemoteDeleter<
     invalidatable: Invalidatable | readonly Invalidatable[],
     auth: Nullable<string>,
     concurrencyLimit: number = 2,
+    retryOptions: BulkRetryOptions = {},
 ): (rows: FormRow[]) => Promise<void> {
+    let abortStop: BulkRetryStop | null = null
 
-    const didDeleteOrUndefined = async (e: FormRow, path: string) =>
-        (await del(path, auth ?? '[$invalid$]') ? e : undefined)
+    const didDeleteOrUndefined = async (e: FormRow, path: string) => {
+        if (abortStop !== null) return undefined
+        const result = await retryRateLimited(
+            async () => await del(path, auth ?? '[$invalid$]'),
+            retryOptions,
+        )
+        if ('stop' in result) {
+            if (result.stop.kind === 'rateLimited') {
+                abortStop = result.stop
+                return undefined
+            }
+            throw Error(result.stop.message)
+        }
+        return result.value ? e : undefined
+    }
 
     const loader = async (data: FormRow[]): Promise<readonly Nullable<FormRow>[]> =>
         awaitAllWithBackpressure(
             data.map((e) => {
-                if (!e.selected)
-                    return toThunk(e)
+                if (!e.selected) return toThunk(e)
                 const path = pathEncoder(e)
                 return () => didDeleteOrUndefined(e, `${delEndpoint}/${path}`)
-            }), concurrencyLimit)
+            }),
+            concurrencyLimit,
+        )
 
     return async () => {
         const { getValues, setError, clearErrors } = formMethods
         const data = getValues(arrayKey)
+        abortStop = null
         const newData = await loader(data)
         const removeQ: number[] = []
         for (const [i, d] of newData.entries()) {
@@ -147,9 +180,22 @@ export function selectedItemsOnRemoteDeleter<
         if (removeQ.length > 0) {
             remover(removeQ)
             if (Array.isArray(invalidatable))
-                invalidatable.forEach((e: Invalidatable) => { e.invalidateAll( )})
-            else
-                (<Invalidatable>invalidatable).invalidateAll()
+                invalidatable.forEach((e: Invalidatable) => {
+                    e.invalidateAll()
+                })
+            else (<Invalidatable>invalidatable).invalidateAll()
+        }
+        const stop = abortStop
+        if (stop !== null) {
+            const removed = new Set(removeQ)
+            const remaining = data
+                .map((e: FormRow, i: number) => e.selected && !removed.has(i))
+                .filter(Boolean).length
+            const prefix =
+                removeQ.length > 0
+                    ? `partial: deleted ${removeQ.length}, remaining ${remaining}; `
+                    : ''
+            setError(arrayKey, { message: prefix + formatBulkStop(stop) })
         }
     }
 }

@@ -7,7 +7,7 @@ jest.unstable_mockModule('../../../../src/util/fetcher', () => ({
 }))
 jest.unstable_mockModule('../../../../src/util/awaitAllWithBackpressure', () => ({
     awaitAllWithBackpressure: jest.fn(async (thunks: readonly (() => Promise<unknown>)[]) =>
-        Promise.all(thunks.map((thunk) => thunk()))
+        Promise.all(thunks.map((thunk) => thunk())),
     ),
     toThunk: jest.fn((o: any) => () => Promise.resolve(o)),
 }))
@@ -24,9 +24,18 @@ const mockDel = del as any
 const mockPostJson = postJson as any
 const mockAwaitAll = awaitAllWithBackpressure as any
 
+const rateLimitError = (overrides: Record<string, unknown> = {}) =>
+    Object.assign(new Error('rate limited'), {
+        name: 'RateLimitError',
+        retryAfterMs: 1000,
+        limit: 2,
+        remaining: 0,
+        ...overrides,
+    })
+
 beforeEach(() => {
     mockAwaitAll.mockImplementation(async (thunks: readonly (() => Promise<unknown>)[]) =>
-        Promise.all(thunks.map((thunk) => thunk()))
+        Promise.all(thunks.map((thunk) => thunk())),
     )
 })
 
@@ -54,7 +63,7 @@ describe('selectedItemsFromRemoteFormLoader', () => {
         await loader()
 
         expect(formMethods.setError).toHaveBeenCalledWith('items.0.name', {
-            message: 'couldn\'t fetch name',
+            message: "couldn't fetch name",
         })
         expect(updater).toHaveBeenCalledWith(0, { selected: true })
     })
@@ -230,11 +239,130 @@ describe('selectedItemsToRemoteSender', () => {
             false,
             undefined,
         )
-        await sender([{ selected: true, name: 'a' }, { selected: false, name: 'b' }] as any)
+        await sender([
+            { selected: true, name: 'a' },
+            { selected: false, name: 'b' },
+        ] as any)
 
-        expect(setLocalStorage).toHaveBeenCalledWith({ items: [{ selected: true, name: 'a' }, { selected: false, name: 'b' }] })
+        expect(setLocalStorage).toHaveBeenCalledWith({
+            items: [
+                { selected: true, name: 'a' },
+                { selected: false, name: 'b' },
+            ],
+        })
         expect(mockPostJson).not.toHaveBeenCalled()
         expect(remover).not.toHaveBeenCalled()
+    })
+
+    it('chunks from right to left after a smaller limit 429', async () => {
+        mockPostJson
+            .mockRejectedValueOnce(rateLimitError({ limit: 2 }))
+            .mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(undefined)
+        const formMethods: any = { setError: jest.fn(), clearErrors: jest.fn() }
+        const remover = jest.fn()
+        const mapEncoder = (rows: any[]) => ({ items: rows })
+        const rows = [
+            { selected: true, name: 'a' },
+            { selected: true, name: 'b' },
+            { selected: true, name: 'c' },
+        ]
+
+        const sender = selectedItemsToRemoteSender(
+            formMethods,
+            remover as any,
+            'items' as any,
+            mapEncoder as any,
+            '/api/data/items',
+            jest.fn(),
+            true,
+            'token-123',
+        )
+        await sender(rows as any)
+
+        expect(mockPostJson).toHaveBeenCalledTimes(3)
+        expect(mockPostJson.mock.calls[1][2]).toEqual({ items: [rows[1], rows[2]] })
+        expect(mockPostJson.mock.calls[2][2]).toEqual({ items: [rows[0]] })
+        expect(remover).toHaveBeenNthCalledWith(1, [1, 2])
+        expect(remover).toHaveBeenNthCalledWith(2, [0])
+        expect(formMethods.setError).not.toHaveBeenCalled()
+    })
+
+    it('removes successful chunks and leaves pending rows after bounded 429 abort', async () => {
+        mockPostJson
+            .mockRejectedValueOnce(rateLimitError({ limit: 2 }))
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(rateLimitError({ limit: 2, retryAfterMs: 1 }))
+            .mockRejectedValueOnce(rateLimitError({ limit: 2, retryAfterMs: 1 }))
+        const formMethods: any = { setError: jest.fn(), clearErrors: jest.fn() }
+        const remover = jest.fn()
+        const mapEncoder = (rows: any[]) => ({ items: rows })
+        const rows = [
+            { selected: true, name: 'a' },
+            { selected: true, name: 'b' },
+            { selected: true, name: 'c' },
+        ]
+        const policy = {
+            maxConsecutiveNoProgress: 2,
+            maxSingleWaitMs: 1000,
+            maxTotalWaitPerChunkMs: 5000,
+            fallbackBackoffMs: [1],
+            jitterMs: 0,
+        }
+
+        const sender = selectedItemsToRemoteSender(
+            formMethods,
+            remover as any,
+            'items' as any,
+            mapEncoder as any,
+            '/api/data/items',
+            jest.fn(),
+            true,
+            'token-123',
+            { policy, sleep: async () => {}, random: () => 0 },
+        )
+        await sender(rows as any)
+
+        expect(remover).toHaveBeenCalledTimes(1)
+        expect(remover).toHaveBeenCalledWith([1, 2])
+        expect(formMethods.setError).toHaveBeenCalledWith('items', {
+            message: expect.stringContaining('partial: applied 2, remaining 1'),
+        })
+        expect(formMethods.setError).toHaveBeenCalledWith('items', {
+            message: expect.stringContaining('rate limited 2 consecutive times'),
+        })
+    })
+
+    it('aborts repeated 429s for a single chunk instead of retrying forever', async () => {
+        mockPostJson.mockRejectedValue(rateLimitError({ limit: 1, retryAfterMs: 1 }))
+        const formMethods: any = { setError: jest.fn(), clearErrors: jest.fn() }
+        const remover = jest.fn()
+        const policy = {
+            maxConsecutiveNoProgress: 2,
+            maxSingleWaitMs: 1000,
+            maxTotalWaitPerChunkMs: 5000,
+            fallbackBackoffMs: [1],
+            jitterMs: 0,
+        }
+
+        const sender = selectedItemsToRemoteSender(
+            formMethods,
+            remover as any,
+            'items' as any,
+            (rows: any[]) => ({ items: rows }),
+            '/api/data/items',
+            jest.fn(),
+            true,
+            'token-123',
+            { policy, sleep: async () => {}, random: () => 0 },
+        )
+        await sender([{ selected: true, name: 'a' }] as any)
+
+        expect(mockPostJson).toHaveBeenCalledTimes(2)
+        expect(remover).not.toHaveBeenCalled()
+        expect(formMethods.setError).toHaveBeenCalledWith('items', {
+            message: expect.stringContaining('rate limited 2 consecutive times'),
+        })
     })
 })
 
@@ -351,5 +479,44 @@ describe('selectedItemsOnRemoteDeleter', () => {
         expect(mockDel).not.toHaveBeenCalled()
         expect(remover).not.toHaveBeenCalled()
         expect(invalidatable.invalidateAll).not.toHaveBeenCalled()
+    })
+
+    it('retries transient 429 deletes and removes the row', async () => {
+        mockDel
+            .mockRejectedValueOnce(rateLimitError({ limit: 1, retryAfterMs: 1 }))
+            .mockResolvedValueOnce(true)
+        const formMethods: any = {
+            getValues: jest.fn(() => [{ selected: true, name: 'a' }]),
+            setError: jest.fn(),
+            clearErrors: jest.fn(),
+        }
+        const remover = jest.fn()
+        const invalidatable = { invalidateAll: jest.fn() } as any
+        const policy = {
+            maxConsecutiveNoProgress: 2,
+            maxSingleWaitMs: 1000,
+            maxTotalWaitPerChunkMs: 5000,
+            fallbackBackoffMs: [1],
+            jitterMs: 0,
+        }
+
+        const deleter = selectedItemsOnRemoteDeleter(
+            formMethods,
+            remover as any,
+            'items' as any,
+            ((i: number) => [`items.${i}.name`]) as any,
+            '/api/data/items',
+            ((r: any) => r.name) as any,
+            invalidatable,
+            'token-123',
+            2,
+            { policy, sleep: async () => {}, random: () => 0 },
+        )
+        await deleter([{ selected: true, name: 'a' }] as any)
+
+        expect(mockDel).toHaveBeenCalledTimes(2)
+        expect(remover).toHaveBeenCalledWith([0])
+        expect(invalidatable.invalidateAll).toHaveBeenCalled()
+        expect(formMethods.setError).not.toHaveBeenCalled()
     })
 })
