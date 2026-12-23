@@ -73,11 +73,15 @@ paths:
     get:
       summary: ""
       parameters:
-      - name: _from
+      - name: from
         in: query
         schema:
           type: string
       - name: limit
+        in: query
+        schema:
+          type: string
+      - name: nopage
         in: query
         schema:
           type: string
@@ -91,6 +95,9 @@ paths:
                 items:
                   type: string
                   description: A compound base name (CompoundBase).
+      security:
+      - default: []
+      - {}
     patch:
       summary: ""
       requestBody:
@@ -156,11 +163,15 @@ paths:
         required: true
         schema:
           type: string
-      - name: _from
+      - name: from
         in: query
         schema:
           type: string
       - name: limit
+        in: query
+        schema:
+          type: string
+      - name: nopage
         in: query
         schema:
           type: string
@@ -174,6 +185,9 @@ paths:
                 items:
                   type: string
                   description: A compound variant name.
+      security:
+      - default: []
+      - {}
   /api/data/compounds/{_compound}/{_variant}:
     put:
       summary: ""
@@ -278,52 +292,6 @@ paths:
           description: OK
       security:
       - default: []
-  /api/data/blends:
-    post:
-      summary: ""
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              description: Map from blend name (key) to its [BlendValue](#/components/schemas/BlendValue)
-                (value).
-              additionalProperties:
-                $ref: "#/components/schemas/BlendValue"
-        required: true
-      responses:
-        "200":
-          description: OK
-      security:
-      - default: []
-    delete:
-      summary: ""
-      responses:
-        "200":
-          description: OK
-      security:
-      - default: []
-    get:
-      summary: ""
-      parameters:
-      - name: _from
-        in: query
-        schema:
-          type: string
-      - name: limit
-        in: query
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: string
-                  description: A blend name (BlendName).
   /api/data/blends/{_blend}:
     put:
       summary: ""
@@ -375,52 +343,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BlendValue"
-  /api/data/frequencies:
-    post:
-      summary: ""
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              description: Map from frequency name (key) to its [FrequencyValue](#/components/schemas/FrequencyValue)
-                (value).
-              additionalProperties:
-                $ref: "#/components/schemas/FrequencyValue"
-        required: true
-      responses:
-        "200":
-          description: OK
-      security:
-      - default: []
-    delete:
-      summary: ""
-      responses:
-        "200":
-          description: OK
-      security:
-      - default: []
-    get:
-      summary: ""
-      parameters:
-      - name: _from
-        in: query
-        schema:
-          type: string
-      - name: limit
-        in: query
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: string
-                  description: A frequency name (FrequencyName).
   /api/data/frequencies/{_frequency}:
     put:
       summary: ""
@@ -546,6 +468,112 @@ paths:
             text/plain:
               schema:
                 type: string
+  /api/data/blends:
+    post:
+      summary: ""
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Map from blend name (key) to its [BlendValue](#/components/schemas/BlendValue)
+                (value).
+              additionalProperties:
+                $ref: "#/components/schemas/BlendValue"
+        required: true
+      responses:
+        "200":
+          description: OK
+      security:
+      - default: []
+    delete:
+      summary: ""
+      responses:
+        "200":
+          description: OK
+      security:
+      - default: []
+    get:
+      summary: ""
+      parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: string
+      - name: nopage
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  description: A blend name (BlendName).
+      security:
+      - default: []
+      - {}
+  /api/data/frequencies:
+    post:
+      summary: ""
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Map from frequency name (key) to its [FrequencyValue](#/components/schemas/FrequencyValue)
+                (value).
+              additionalProperties:
+                $ref: "#/components/schemas/FrequencyValue"
+        required: true
+      responses:
+        "200":
+          description: OK
+      security:
+      - default: []
+    delete:
+      summary: ""
+      responses:
+        "200":
+          description: OK
+      security:
+      - default: []
+    get:
+      summary: ""
+      parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: string
+      - name: nopage
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  description: A frequency name (FrequencyName).
+      security:
+      - default: []
+      - {}
   /api/calc:
     post:
       summary: Evaluate a cycle
@@ -610,8 +638,8 @@ components:
       properties:
         halfLife:
           type: string
-          description: Half-life duration string; must be finite, positive and at most
-            30d.
+          description: Half-life duration string; must be finite, positive and at
+            most 30d.
         pctActive:
           type: number
           description: Percent active dose; value in (0.0, 1.0].
@@ -625,7 +653,7 @@ components:
     BlendValue:
       type: object
       title: BlendValue
-      description: 'BlendValue describes a blend: at least two compound components
+      description: 'BlendValue describes a blend: between two and 4 compound components
         with positive amounts, plus an optional note.'
       required:
       - components
@@ -633,12 +661,14 @@ components:
         components:
           type: object
           description: Map from compound name (key, serialized as `base` or `base=variant`)
-            to its positive numeric component value. At least two components are required.
+            to its positive numeric component value. Between 2 and 4 components are
+            required.
           additionalProperties:
             type: number
             description: Positive numeric component value.
             minimum: 0.0
             exclusiveMinimum: true
+          maxProperties: 4
           minProperties: 2
         note:
           type: string
@@ -679,6 +709,25 @@ components:
             (value).
           additionalProperties:
             $ref: "#/components/schemas/FrequencyValue"
+    ProxyMapOfCompoundInfo:
+      type: object
+      title: ProxyMapOfCompoundInfo
+      description: Partial CompoundInfo update; omitted fields are unchanged.
+      properties:
+        halfLife:
+          type: string
+          description: Half-life duration string; must be finite, positive and at
+            most 30d.
+        note:
+          type: string
+          description: Miscellaneous note.
+        pctActive:
+          type: number
+          description: Percent active dose; value in (0.0, 1.0].
+        tCmax:
+          type: string
+          description: Optional time to peak concentration duration string; must be
+            finite, nonnegative and at most 300d.
     TransformerInfo:
       type: object
       title: TransformerInfo
@@ -693,25 +742,6 @@ components:
         usage:
           type: string
           description: Usage template for the transformer, for example `<compound>`.
-    ProxyMapOfCompoundInfo:
-      type: object
-      title: ProxyMapOfCompoundInfo
-      description: Partial CompoundInfo update; omitted fields are unchanged.
-      properties:
-        halfLife:
-          type: string
-          description: Half-life duration string; must be finite, positive and at most
-            30d.
-        note:
-          type: string
-          description: Miscellaneous note.
-        pctActive:
-          type: number
-          description: Percent active dose; value in (0.0, 1.0].
-        tCmax:
-          type: string
-          description: Optional time to peak concentration duration string; must be
-            finite, nonnegative and at most 300d.
     RampedDose:
       type: object
       nullable: true
@@ -726,9 +756,7 @@ components:
         addDose:
           type: number
           description: Amount to add per ramp interval, in milligrams; must be finite
-            and non-zero, with magnitude at most 10000.0 mg. May be positive (ramp
-            up) or negative (ramp down); every generated administration dose must also
-            satisfy the dose and effective-tail limits.
+            and non-zero. May be positive (ramp up) or negative (ramp down).
         addFreqName:
           type: string
           description: Ramp interval frequency name; must be a valid FrequencyName
@@ -817,8 +845,7 @@ components:
         cutoffMilligrams:
           type: number
           description: Do not evaluate further decay of compound once active dose
-            is below this number. Must be a finite number within 1.0E-4..10000.0
-            mg.
+            is below this number. Must be a finite number within 1.0E-4..10000.0 mg.
           minimum: 0.0
           exclusiveMinimum: true
         doLambdaDoseCorrection:

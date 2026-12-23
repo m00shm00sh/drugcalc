@@ -747,7 +747,8 @@ internal class DataApiEndpointsTest {
         testExpectedFailures<BlendsMap>(Method.PostJson,"/api/data/blends",
             emptyMap(), listOf(
                 "{\"a\":[]}",
-                "{\"a\":{\"components\":{}}}"
+                "{\"a\":{\"components\":{}}}",
+                "{\"a\":{\"components\":{\"c0\":1.0,\"c1\":1.0,\"c2\":1.0,\"c3\":1.0,\"c4\":1.0}}}"
         ))
 
     /*
@@ -902,7 +903,8 @@ internal class DataApiEndpointsTest {
         testExpectedFailures<FrequenciesMap>(Method.PostJson, "/api/data/frequencies/",
             emptyMap(), listOf(
             "{\"a\":[]}",
-            "{\"a\":{\"values\":[]}}"
+            "{\"a\":{\"values\":[]}}",
+            "{\"a\":{\"values\":[${List(17) { "\"PT1H\"" }.joinToString(",")}]}}"
         ))
 
     /*

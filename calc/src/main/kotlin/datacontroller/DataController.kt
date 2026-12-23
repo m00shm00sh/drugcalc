@@ -1,6 +1,7 @@
 package com.moshy.drugcalc.calc.datacontroller
 
 import com.moshy.drugcalc.types.datasource.DataSourceDelegate
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import com.moshy.drugcalc.types.calccommand.CycleDescription
 import com.moshy.drugcalc.common.*
 import com.moshy.drugcalc.common.metrics.bindMetrics
@@ -380,8 +381,24 @@ class DataController(
                 val compounds = resolved.compounds.clean()
                 validateAuxCompounds(compounds)
                 val blends = resolved.blends.clean()
+                for ((name, blend) in blends) {
+                    if (blend.size > controllerConfig.maxBlendComponents) {
+                        throw IllegalArgumentException(
+                            "blend $name has ${blend.size} components, exceeding maximum " +
+                                "${controllerConfig.maxBlendComponents}"
+                        )
+                    }
+                }
 
                 val frequencies = resolved.frequencies.clean()
+                for ((name, freq) in frequencies) {
+                    if (freq.size > controllerConfig.maxFrequencyValues) {
+                        throw IllegalArgumentException(
+                            "frequency $name has ${freq.size} values, exceeding maximum " +
+                                "${controllerConfig.maxFrequencyValues}"
+                        )
+                    }
+                }
                 // push to db before cache so that we don't have possibly invalid cache entries
                 log.debug("pushing {} compounds, {} blends, {} frequencies to source",
                     compounds.size, blends.size, frequencies.size
@@ -480,6 +497,28 @@ class DataController(
             }
         }
 
+    suspend fun countCompounds(): Int {
+        val names = getCompoundNames()
+        if (names.isEmpty()) return 0
+        val variants = getVariantsForCompounds(names)
+        return names.sumOf { base ->
+            val v = variants[base].orEmpty()
+            if (v.isEmpty()) 1 else v.size
+        }
+    }
+
+    suspend fun countCompoundVariants(compound: CompoundBase): Int {
+        val cleaned = compound.clean()
+        val variants = source.getVariantsForCompounds(listOf(cleaned))[cleaned]
+        return if (variants.isNullOrEmpty()) 1 else variants.size
+    }
+
+    suspend fun countBlends(): Int = getBlendNames().size
+
+    suspend fun countFrequencies(): Int = getFrequencyNames().size
+
+    suspend fun countEntries(): Int = countCompounds() + countBlends() + countFrequencies()
+
     @Throws(IllegalArgumentException::class, UnsupportedOperationException::class)
     suspend fun removeEntries(
         cNames: Collection<CompoundName> = emptySet(),
@@ -575,10 +614,17 @@ class DataController(
     data class Config(
         val readOnlyMode: Boolean = false,
         val allowDbClear: Boolean = false,
+        val maxBlendComponents: Int = CalcLimits.DEFAULT.maxBlendComponents,
+        val maxFrequencyValues: Int = CalcLimits.DEFAULT.maxFrequencyValues,
         val compoundEvictionPolicy: CacheEvictionPolicy = CacheEvictionPolicy(),
         val blendEvictionPolicy: CacheEvictionPolicy = CacheEvictionPolicy(),
         val frequencyEvictionPolicy: CacheEvictionPolicy = CacheEvictionPolicy(),
-    )
+    ) {
+        init {
+            require(maxBlendComponents >= 2) { "maxBlendComponents must be at least 2" }
+            require(maxFrequencyValues > 0) { "maxFrequencyValues must be positive" }
+        }
+    }
 
     companion object {
         private const val LOG_NAME = "calc: DataController"

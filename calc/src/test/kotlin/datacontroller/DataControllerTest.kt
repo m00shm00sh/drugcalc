@@ -1,5 +1,6 @@
 package com.moshy.drugcalc.calc.datacontroller
 
+import com.moshy.drugcalc.types.calccommand.CalcLimits
 import com.moshy.drugcalc.types.calccommand.CycleDescription
 import com.moshy.drugcalc.types.calccommand.RampedDose
 import com.moshy.drugcalc.types.dataentry.*
@@ -566,6 +567,39 @@ internal class DataControllerTest {
             { assertEquals(cNamesExpected, data.compounds.keys) },
             { assertEquals(bNames, data.blends.keys) },
             { assertEquals(fNames, data.frequencies.keys) }
+        )
+    }
+
+    @Test
+    fun `putEntries bounds blend components and frequency values`() =
+        runTestWithTempController(RO(RoFlag.FORBID_CLEAR)) {
+        val tooManyBlendComponents = BlendValue(
+            (0..CalcLimits.DEFAULT.maxBlendComponents).associate { index ->
+                CompoundName("c$index") to 1.0
+            }
+        )
+        val blendError = try {
+            putEntries(Data(blends = mapOf(BlendName("too-many") to tooManyBlendComponents)))
+            null
+        } catch (e: IllegalArgumentException) {
+            e
+        }
+        assertNotNull(blendError)
+        assertTrue(blendError!!.message!!.contains("blend") && blendError.message!!.contains("components"))
+
+        val tooManyFrequencyValues = FrequencyValue(
+            List(CalcLimits.DEFAULT.maxFrequencyValues + 1) { 1.toDuration(DurationUnit.DAYS) }
+        )
+        val frequencyError = try {
+            putEntries(Data(frequencies = mapOf(FrequencyName("too-many") to tooManyFrequencyValues)))
+            null
+        } catch (e: IllegalArgumentException) {
+            e
+        }
+        assertNotNull(frequencyError)
+        assertTrue(
+            frequencyError!!.message!!.contains("frequency") &&
+                frequencyError.message!!.contains("values")
         )
     }
 

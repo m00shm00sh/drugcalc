@@ -148,6 +148,13 @@ internal fun validateResolvedDataLimits(data: Data, limits: CalcLimits) {
             }
         }
     }
+    for ((name, blend) in data.blends) {
+        if (blend.size > limits.maxBlendComponents) {
+            failLimit {
+                "blend $name has ${blend.size} components, exceeding maximum ${limits.maxBlendComponents}"
+            }
+        }
+    }
     for ((name, freq) in data.frequencies) {
         if (freq.size > limits.maxFrequencyValues) {
             failLimit {

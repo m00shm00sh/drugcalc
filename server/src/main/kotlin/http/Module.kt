@@ -42,6 +42,7 @@ internal fun Application.configureModule(
         provide<AppConfig.DevFlags> { config.flags }
         provide<AppConfig.Http> { config.http }
         provide<AppConfig.Http.Limits> { config.http.limits }
+        provideIfAbsent<BulkRateLimitService> { BulkRateLimitService(config.http.limits) }
         provide<AppConfig.Jwt> { config.jwt }
         provide<AppConfig.Metrics> { config.metrics }
         provide<AppConfig.LoginThrottle> { config.loginThrottle }

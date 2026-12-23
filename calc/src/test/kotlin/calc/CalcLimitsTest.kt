@@ -246,6 +246,7 @@ internal class CalcLimitsTest {
 
     @Test
     fun `decoded cycle count is bounded for blend expansion`() = runTest {
+        val expansionLimits = limits.copy(maxBlendComponents = 1_000_000)
         val count = limits.maxDecodedCycles + 1
         val compounds = (0 until count).associate { index ->
             CompoundName(CompoundBase("c$index")) to CompoundInfo(halfLife = 1.days)
@@ -269,9 +270,38 @@ internal class CalcLimitsTest {
             freqName = daily,
         )
         val ex = assertThrows<CalcLimitException> {
-            decode(listOf(cycle), data)
+            decode(listOf(cycle), data, calcLimits = expansionLimits)
         }
         assert(ex.message!!.contains("expansion") || ex.message!!.contains("decoded cycle"))
+    }
+
+    @Test
+    fun `blend component count is bounded`() = runTest {
+        val compounds = (0..limits.maxBlendComponents).associate { index ->
+            CompoundName(CompoundBase("c$index")) to CompoundInfo(halfLife = 1.days)
+        }
+        val blend = BlendValue(
+            (0..limits.maxBlendComponents).associate { index ->
+                CompoundName(CompoundBase("c$index")) to 1.0
+            }
+        )
+        val data = Data(
+            compounds = compounds,
+            blends = mapOf(BlendName("huge") to blend),
+            frequencies = dailyFreq,
+        )
+        val cycle = CycleDescription(
+            prefix = CycleDescription.PREFIX_BLEND,
+            compoundOrBlend = "huge",
+            dose = 100.0,
+            start = 0.days,
+            duration = 1.days,
+            freqName = daily,
+        )
+        val ex = assertThrows<CalcLimitException> {
+            decode(listOf(cycle), data)
+        }
+        assert(ex.message!!.contains("blend") && ex.message!!.contains("components"))
     }
 
     @Test

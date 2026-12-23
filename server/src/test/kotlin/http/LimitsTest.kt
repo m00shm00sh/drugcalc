@@ -1,20 +1,39 @@
 package com.moshy.drugcalc.server.http
 
+import com.moshy.drugcalc.calctest.DataControllerTestSupport
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
+import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO as DC_RO
+import com.moshy.drugcalc.calctest.DataControllerTestSupport.RoFlag
+import com.moshy.ProxyMap
 import com.moshy.drugcalc.server.http.util.Method
+import com.moshy.drugcalc.server.http.util.defaultJwtConfig
 import com.moshy.drugcalc.server.http.util.defaultTestLimits
+import com.moshy.drugcalc.server.http.util.loginAdmin
+import com.moshy.drugcalc.server.http.util.patchJson
 import com.moshy.drugcalc.server.http.util.postJson
 import com.moshy.drugcalc.server.http.util.testEndpoint
+import com.moshy.drugcalc.server.http.util.testingUserService
 import com.moshy.drugcalc.server.http.util.withServer
 import com.moshy.drugcalc.server.util.AppConfig
+import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.drugcalc.types.login.UserRequest
 import io.ktor.client.request.*
 import io.ktor.http.*
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.hours
 
 private fun rateLimit(num: Int) = AppConfig.Http.Limits.RateLimit(num, 1.hours)
+
+private val limitsUsers = runBlocking { testingUserService() }
+private val limitsJwtConfig = defaultJwtConfig()
+
+private fun frequency(name: String) =
+    FrequencyName(name) to FrequencyValue(listOf(1.hours))
+
+private fun remainingTokens(headers: Headers): String? =
+    headers["X-RateLimit-Remaining"]
 
 internal class LimitsTest {
 
@@ -91,6 +110,276 @@ internal class LimitsTest {
         postJson("/api/login") {
             setBody(UserRequest("missing", "wrong"))
         }.let { assertEquals(HttpStatusCode.TooManyRequests, it.status) }
+    }
+
+    @Test
+    fun testBulkEndpointsConsumeItemSlots() = withServer(
+        DC_RO(RoFlag.FORBID_CLEAR),
+        limitsUsers,
+        limitsJwtConfig,
+        limits = defaultTestLimits().copy(
+            clientRateLimit = rateLimit(100),
+        ),
+    ) {
+        // login consumes one slot before the bulk operations below
+        val adminJwt = loginAdmin(limitsUsers)
+
+        postJson("/api/data/compounds") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                CompoundName("bulk-a") to CompoundInfo(1.hours),
+                CompoundName("bulk-b") to CompoundInfo(2.hours),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("97", remainingTokens(headers))
+        }
+
+        postJson("/api/data/compounds/testosterone") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                "bulk-variant-a" to CompoundInfo(1.hours),
+                "bulk-variant-b" to CompoundInfo(2.hours),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("95", remainingTokens(headers))
+        }
+
+        postJson("/api/data/blends") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                BlendName("bulk-blend-a") to BlendValue(mapOf(
+                    CompoundName("bulk-a") to 1.0,
+                    CompoundName("bulk-b") to 1.0,
+                )),
+                BlendName("bulk-blend-b") to BlendValue(mapOf(
+                    CompoundName("bulk-a") to 1.0,
+                    CompoundName("bulk-b") to 2.0,
+                )),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("93", remainingTokens(headers))
+        }
+
+        postJson("/api/data/frequencies") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                frequency("bulk-freq-a"),
+                frequency("bulk-freq-b"),
+                frequency("bulk-freq-c"),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("90", remainingTokens(headers))
+        }
+
+        patchJson("/api/data/compounds") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                CompoundName("bulk-a") to ProxyMap<CompoundInfo>("halfLife" to 3.hours),
+                CompoundName("bulk-b") to ProxyMap<CompoundInfo>("halfLife" to 4.hours),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("88", remainingTokens(headers))
+        }
+
+        postJson("/api/data") {
+            bearerAuth(adminJwt)
+            setBody(Data(
+                compounds = mapOf(
+                    CompoundName("bulk-import-a") to CompoundInfo(1.hours),
+                    CompoundName("bulk-import-b") to CompoundInfo(2.hours),
+                ),
+                blends = mapOf(
+                    BlendName("bulk-import-blend") to BlendValue(mapOf(
+                        CompoundName("anavar") to 1.0,
+                        CompoundName("arimidex") to 1.0,
+                    )),
+                ),
+                frequencies = mapOf(
+                    frequency("bulk-import-freq"),
+                ),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("84", remainingTokens(headers))
+        }
+
+        // ordinary single-item requests still cost one slot
+        get("/api/data/compounds").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("83", remainingTokens(headers))
+        }
+    }
+
+    @Test
+    fun testBulkRequestExceedingRemainingSlotsIsRejected() = withServer(
+        DC_RO(RoFlag.FORBID_CLEAR),
+        limitsUsers,
+        limitsJwtConfig,
+        limits = defaultTestLimits().copy(
+            clientRateLimit = rateLimit(4),
+            globalRateLimit = rateLimit(4),
+        ),
+    ) {
+        // login consumes one of the four slots, leaving three
+        val adminJwt = loginAdmin(limitsUsers)
+
+        postJson("/api/data/frequencies") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                frequency("bulk-reject-a"),
+                frequency("bulk-reject-b"),
+                frequency("bulk-reject-c"),
+                frequency("bulk-reject-d"),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+            assertNotNull(headers[HttpHeaders.RetryAfter], "rate-limited response should include Retry-After")
+        }
+
+        postJson("/api/data/frequencies") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                frequency("bulk-fit-a"),
+                frequency("bulk-fit-b"),
+                frequency("bulk-fit-c"),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("0", remainingTokens(headers))
+        }
+
+        get("/api/data/frequencies").apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+        }
+    }
+
+    @Test
+    fun testZeroItemBulkRequestsConsumeOneSlot() = withServer(
+        DC_RO(RoFlag.FORBID_CLEAR),
+        limitsUsers,
+        limitsJwtConfig,
+        limits = defaultTestLimits().copy(
+            clientRateLimit = rateLimit(3),
+        ),
+    ) {
+        // login consumes one of the three slots, leaving two
+        val adminJwt = loginAdmin(limitsUsers)
+
+        repeat(2) { attempt ->
+            postJson("/api/data/frequencies") {
+                bearerAuth(adminJwt)
+                setBody(emptyMap<FrequencyName, FrequencyValue>())
+            }.apply {
+                assertEquals(HttpStatusCode.BadRequest, status)
+                assertEquals("${1 - attempt}", remainingTokens(headers))
+            }
+        }
+
+        postJson("/api/data/frequencies") {
+            bearerAuth(adminJwt)
+            setBody(emptyMap<FrequencyName, FrequencyValue>())
+        }.apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+        }
+    }
+
+    @Test
+    fun testUnauthenticatedBulkRequestConsumesOnlyBaseSlot() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            clientRateLimit = rateLimit(3),
+        ),
+    ) {
+        postJson("/api/data/frequencies") {
+            setBody(mapOf(
+                frequency("unauth-a"),
+                frequency("unauth-b"),
+                frequency("unauth-c"),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.Unauthorized, status)
+        }
+
+        // only the pre-auth base slot was consumed, leaving two requests
+        assertEquals(HttpStatusCode.OK, get("/api/data/compounds").status)
+        assertEquals(HttpStatusCode.OK, get("/api/data/blends").status)
+        assertEquals(HttpStatusCode.TooManyRequests, get("/api/data/frequencies").status)
+    }
+
+    @Test
+    fun testExhaustedBucketRejectsBulkBeforeAuth() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            clientRateLimit = rateLimit(1),
+        ),
+    ) {
+        assertEquals(HttpStatusCode.OK, get("/api/data/compounds").status)
+        postJson("/api/data/frequencies") {
+            setBody(mapOf(
+                frequency("after-exhaustion-a"),
+                frequency("after-exhaustion-b"),
+            ))
+        }.apply {
+            // rejected by the pre-auth base-slot check before authentication runs
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+            assertNotNull(headers[HttpHeaders.RetryAfter])
+        }
+    }
+
+    @Test
+    fun testBulkDeleteConsumesItemSlots() = withServer(
+        DC_RO(RoFlag.FORBID_CLEAR),
+        limitsUsers,
+        limitsJwtConfig,
+        limits = defaultTestLimits().copy(
+            clientRateLimit = rateLimit(DataControllerTestSupport.expectedFrequencyNames.size + 2),
+        ),
+    ) {
+        // login consumes one slot; deleting all frequencies consumes one slot per frequency
+        val adminJwt = loginAdmin(limitsUsers)
+        delete("/api/data/frequencies") {
+            bearerAuth(adminJwt)
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("1", remainingTokens(headers))
+        }
+
+        assertEquals(HttpStatusCode.OK, get("/api/data/frequencies").status)
+        assertEquals(HttpStatusCode.TooManyRequests, get("/api/data/frequencies").status)
+    }
+
+    @Test
+    fun testGlobalBulkRateLimitConsumesItemSlots() = withServer(
+        DC_RO(RoFlag.FORBID_CLEAR),
+        limitsUsers,
+        limitsJwtConfig,
+        limits = defaultTestLimits().copy(
+            globalRateLimit = rateLimit(4),
+        ),
+    ) {
+        // login consumes one of the four global slots, leaving three
+        val adminJwt = loginAdmin(limitsUsers)
+
+        postJson("/api/data/frequencies") {
+            bearerAuth(adminJwt)
+            setBody(mapOf(
+                frequency("bulk-global-a"),
+                frequency("bulk-global-b"),
+                frequency("bulk-global-c"),
+            ))
+        }.apply {
+            assertEquals(HttpStatusCode.OK, status)
+        }
+
+        // the bulk POST consumed all three remaining global slots
+        get("/api/data/frequencies").apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+        }
     }
 
     @Test

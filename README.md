@@ -139,6 +139,47 @@ Available metrics include:
   `drugcalc_pagination_nopage_unauthorized_total`, `drugcalc_pagination_nopage_allowed_total`, and
   `drugcalc_db_operation_seconds`
 
+## Bulk data write limits
+Data writes are bounded before conversion to database payloads and cache updates. Defaults live in
+`DataController.Config` (`dataController` config / environment overrides):
+
+| Limit | Default | Env override | Effect |
+|---|---:|---|---|
+| `maxBlendComponents` | 4 | `MAX_BLEND_COMPONENTS` | Maximum components in one `BlendValue` |
+| `maxFrequencyValues` | 16 | `MAX_FREQUENCY_VALUES` | Maximum duration values in one `FrequencyValue` |
+
+Structural invariants remain in the data types (blends require at least 2 components and frequencies
+require at least 1 value). Effective limits are enforced by `DataController.putEntries` before any
+database/cache work and violations return `400 Bad Request`. `CalcLimits` applies the same defaults
+during calculation validation (`maxBlendComponents` and `maxFrequencyValues`).
+
+## Rate limiting and bulk operations
+Every routed API request consumes from both the per-client and shared global token buckets, plus the
+dedicated login bucket for `POST /api/login`. Heartbeat and metrics endpoints are exempt.
+
+Bulk data mutations consume `max(1, itemCount)` slots instead of one slot per HTTP request:
+
+- `POST /api/data` counts all compound, blend, and frequency entries.
+- Bulk `POST`/`PATCH` maps count their map entries (compounds, compound variants, blends, frequencies).
+- Bulk deletes count the matching current entries (`DELETE /api/data` and the collection/all-variant
+  delete routes).
+- A base slot of `1` is charged before authentication so an exhausted bucket is rejected with `429`
+  before auth or body decoding. The remaining item slots are charged after authentication and body
+  decoding. If the request cannot cover the full item count, all base and item charges are refunded,
+  so a rejected request consumes no slots.
+
+Bulk requests are currently all-or-nothing: a `429` response means none of the request's items were
+applied. Retry safety therefore relies on idempotent upserts/deletes and clients retrying after the
+`Retry-After` header. For batches larger than bucket capacity (or when retrying after partial client
+progress), clients should treat each request/chunk as an atomic unit: remove only the keys belonging
+to successful chunks from local pending state, keep failed chunks pending, and retry remaining items
+after the bucket refills. Use `X-RateLimit-Limit` / `X-RateLimit-Remaining` and `Retry-After` to size
+and schedule chunks.
+
+Efficient large-scale bulk import is **not implemented** until an API-key system for bulk operations
+is in place; the normal admin JWT/client buckets are intentionally conservative for interactive
+edits.
+
 ## Pagination
 The list endpoints (`GET /api/data/compounds`, `/api/data/compounds/{compound}` for variants,
 `GET /api/data/blends`, and `GET /api/data/frequencies`) are paginated. Use `from` (last item of
@@ -170,6 +211,7 @@ allocated. The deployed defaults live in `CalcLimits.DEFAULT` (`sharedTypes`):
 | `min/maxTickDuration` | 1 min .. 30 days | Valid `Config.tickDuration` range; durations must be exact multiples |
 | `min/maxCutoffMilligrams` | 1e-4 .. 1e4 | Valid `Config.cutoffMilligrams` range |
 | `maxFrequencyValues` | 16 | Maximum values in an input `FrequencyValue` list |
+| `maxBlendComponents` | 4 | Maximum components in an input `BlendValue` |
 | `maxRampAdministrations` | 6,400 | Maximum ramp administrations generated across the request |
 | `maxLastReleaseTicks` | 8,000 | Maximum per-administration decay tail in ticks |
 | `maxOutputPoints` | 64,000 | Maximum total computed output cells across all result series |

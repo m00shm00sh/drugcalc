@@ -56,6 +56,7 @@ data class CalcLimits(
     val maxTickDuration: Duration = 30.toDuration(DurationUnit.DAYS),
     val minCutoffMilligrams: Double = 1e-4,
     val maxCutoffMilligrams: Double = 1e4,
+    val maxBlendComponents: Int = 4,
     val maxFrequencyValues: Int = 16,
     val maxRampAdministrations: Int = 6_400,
     val maxLastReleaseTicks: Int = 8_000,
@@ -88,6 +89,7 @@ data class CalcLimits(
         require(minCutoffMilligrams <= maxCutoffMilligrams) {
             "minCutoffMilligrams must not exceed maxCutoffMilligrams"
         }
+        require(maxBlendComponents >= 2) { "maxBlendComponents must be at least 2" }
         require(maxFrequencyValues > 0) { "maxFrequencyValues must be positive" }
         require(maxRampAdministrations > 0) { "maxRampAdministrations must be positive" }
         require(maxLastReleaseTicks > 0) { "maxLastReleaseTicks must be positive" }
