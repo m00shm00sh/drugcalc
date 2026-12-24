@@ -236,6 +236,12 @@ resource checks in preflight: the effective limits should be passed as a DI sing
 `TestCalcLimits.PERMISSIVE`) can be selected without making permissive limits reachable from
 production input.
 
+## End-to-end tests
+Browser (Playwright) and `cmdClient` (PTY/pexpect) end-to-end coverage lives in the standalone
+`e2e/` pnpm module. It runs both clients against a real Ktor server, Flyway-migrated PostgreSQL,
+and the rsbuild `/api` proxy. See [e2e/README.md](e2e/README.md) for prerequisites, commands, and
+suite coverage.
+
 ## Building
 Gradle is configured with the following tasks:
 

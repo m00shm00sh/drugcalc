@@ -133,15 +133,9 @@ describe('rowLoader', () => {
 
 describe('sortByWeight', () => {
     it('should sort the map', () => {
-        /* NOTE: the reason we use display instead of iso format durations here is because
-         *       components/Calc decodes iso storage format to display format *then*
-         *       splices in the decoded remote values with the local values.
-         *       Refactoring for the sake of making the schema pass zod validation is
-         *       not worth the effort.
-         */
         const map: FrequenciesMap = {
-            'a b': { values: [ '1d1h', '1m1s'] },
-            'b': { values: [ '1m' ] },
+            'a b': { values: [ 'PT25H', 'PT1M1S'] },
+            'b': { values: [ 'PT1M' ] },
         }
         const o = sortedFrequenciesWithWeights(map)
         expect(Object.keys(o)).toEqual(['b', 'a b'])

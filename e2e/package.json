@@ -1,0 +1,19 @@
+{
+    "name": "drugcalc-e2e",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@10.26.0",
+    "scripts": {
+        "test": "node scripts/run-all.mjs",
+        "test:browser": "node scripts/run-browser.mjs",
+        "test:browser:smoke": "node scripts/run-browser.mjs --smoke",
+        "test:cli": "node scripts/run-cli.mjs",
+        "test:cli:smoke": "node scripts/run-cli.mjs --smoke",
+        "build:apps": "node scripts/build-apps.mjs",
+        "test:changed-smoke": "node scripts/run-changed-smoke.mjs"
+    },
+    "devDependencies": {
+        "playwright": "1.58.2"
+    }
+}
