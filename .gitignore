@@ -37,3 +37,11 @@ out/
 
 ### cmdClient local state ###
 dc-client.json
+
+### E2E local state ###
+e2e/node_modules/
+e2e/test-results/
+e2e/artifacts/
+e2e/cli/__pycache__/
+e2e/cli/.venv/
+*.pyc

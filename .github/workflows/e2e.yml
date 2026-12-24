@@ -1,0 +1,75 @@
+name: E2E
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.26.0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Python CLI harness dependency
+        run: python -m pip install -r e2e/cli/requirements.txt
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build server and cmdClient distributions
+        run: ./gradlew :server:buildFatJar :cmdClient:installDist
+
+      - name: Install React client dependencies
+        run: pnpm --dir reactClient install --no-frozen-lockfile
+
+      - name: Install E2E dependencies
+        run: pnpm --dir e2e install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --dir e2e exec playwright install --with-deps chromium
+
+      - name: Run changed-area smoke E2E (pull request)
+        if: github.event_name == 'pull_request'
+        run: pnpm --dir e2e exec node scripts/run-changed-smoke.mjs
+
+      - name: Run full E2E (main)
+        if: github.event_name == 'push'
+        run: pnpm --dir e2e test
+
+      - name: Upload E2E artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-artifacts
+          path: |
+            e2e/test-results
+            e2e/artifacts
+          retention-days: 7

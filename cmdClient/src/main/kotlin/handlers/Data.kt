@@ -595,11 +595,11 @@ private fun ForData.handleSaveLocal() = discardRepl { (_, _, _, out) ->
         return@discardRepl
     when (val current = currentSection) {
         is CurrentSection.Compounds ->
-            newEntries = newEntries.copy(compounds = current.editPage)
+            newEntries = newEntries.copy(compounds = current.editPage.toMap())
         is CurrentSection.Blends ->
-            newEntries = newEntries.copy(blends = current.editPage)
+            newEntries = newEntries.copy(blends = current.editPage.toMap())
         is CurrentSection.Frequencies ->
-            newEntries = newEntries.copy(frequencies = current.editPage)
+            newEntries = newEntries.copy(frequencies = current.editPage.toMap())
         is CurrentSection.CompoundsUpdater ->
             error("save-local enabled for page=update-compounds")
         null ->

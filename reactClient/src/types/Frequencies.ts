@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
     displayToIso8601,
-    displayToNumber,
+    iso8601ToNumber,
     iso8601ToDisplay,
     zodDisplayDurationStringSchema,
     zodIsoDurationStringSchema,
@@ -117,7 +117,7 @@ export const sortedFrequenciesWithWeights = (m: FrequenciesMap) =>
         Object.entries(m)
             .map(
                 ([k, v]) =>
-                    [k, v.values.map((e) => displayToNumber(e)).reduce((a, x) => a + x)] as
+                    [k, v.values.map((e) => iso8601ToNumber(e)).reduce((a, x) => a + x)] as
                     [ string, number, ],
             )
             .sort((a, b) => a[1] - b[1]),
