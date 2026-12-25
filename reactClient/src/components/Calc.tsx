@@ -45,6 +45,7 @@ import {
 import { getOrElse, stripIf } from '../util/filter-setif'
 import cache from '../util/cache'
 import { awaitAllWithBackpressure, toThunk } from '../util/awaitAllWithBackpressure'
+import { AdaptiveDurationInput } from './AdaptiveDurationInput'
 import { EditorCommands } from './EditorCommands'
 import { FormInput, FormSelectWithOptions } from './FormField'
 import { Centered } from './widgets/Centered'
@@ -186,22 +187,18 @@ const CycleDescriptionEditorRow = ({
                         step={0.0001}
                     />
                 )}
-                <FormInput
-                    blockClasses={['row-2', 'col-2']}
-                    placeholder="iso8601-ish"
+                <AdaptiveDurationInput
+                    blockClasses={['row-2', 'col-2', 'col-span-2']}
                     label="start"
-                    type="text"
                     name={`${row}.start`}
                 />
-                <FormInput
-                    blockClasses={['row-2', 'col-3']}
-                    placeholder="iso8601-ish"
+                <AdaptiveDurationInput
+                    blockClasses={['row-2', 'col-4', 'col-span-2']}
                     label="duration"
-                    type="text"
                     name={`${row}.duration`}
                 />
                 <FormSelectWithOptions
-                    blockClasses={['row-2', 'col-4']}
+                    blockClasses={['row-2', 'col-6']}
                     label="frequency"
                     name={`${row}.freqName`}
                     optionValues={getOrElse(curRow, 'fn', [])}
@@ -210,7 +207,7 @@ const CycleDescriptionEditorRow = ({
                     <FormInput
                         type="checkbox"
                         label="dose ramp"
-                        blockClasses={['row-2', 'col-6']}
+                        blockClasses={['row-1', 'col-6']}
                         name={`${row}.doseRampEnabled`}
                         onChange={(e) => {
                             const enabled = e.currentTarget.checked
