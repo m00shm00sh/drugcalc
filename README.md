@@ -23,7 +23,10 @@ This is a drug math calculator written in Kotlin that is spread among multiple m
     - [ktor-status-pages] for exception rendering
     - [ktor-auth] for handling authorization headers
     - [ktor-auth-jwt] for JWT validation
-    - ktor-server-body-limit for limiting JSON input sizes
+    - [ktor-openapi] for API documentation generation
+    - [ktor-swagger] for OpenAPI browser front-end
+    - [ktor-di] for dependency injection
+    - [ktor-micrometer] for observability
   - TLS is terminated outside the application by a Caddy reverse proxy; see [Reverse proxy](#reverse-proxy)
   - config file handling is done with [hoplite] and ktor is used in embedded mode so that we're in charge of reading
     and parsing config
@@ -277,7 +280,10 @@ If the server starts successfully, you'll see the following output:
 [ktor-status-pages]: https://start.ktor.io/p/status-pages
 [ktor-auth]: https://start.ktor.io/p/auth
 [ktor-auth-jwt]: https://start.ktor.io/p/auth-jwt
+[ktor-openapi]: https://start.ktor.io/p/io.ktor/server-openapi
+[ktor-swagger]: https://start.ktor.io/p/io.ktor/server-swagger
+[ktor-di]: https://start.ktor.io/p/io.ktor/server-di
+[ktor-micrometer]: https://start.ktor.io/p/io.ktor/server-metrics-micrometer
 [hoplite]: https://github.com/sksamuel/hoplite
 [Micrometer]: https://micrometer.io/
 
-; <!-- | [OpenAPI](https://start.ktor.io/p/openapi)                             | Serves OpenAPI documentation                                                       | !-->
