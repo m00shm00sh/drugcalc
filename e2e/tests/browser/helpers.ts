@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from 'playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from 'playwright/test'
 
 export function requiredEnv(name: string): string {
     const value = process.env[name]
@@ -13,6 +13,26 @@ export const userState = () => requiredEnv('E2E_USER_STATE')
 
 export function uniqueName(prefix: string): string {
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+
+export async function setCoarseDuration(row: Locator, field: string, value: string) {
+    const control = row.locator(`[data-duration-field="${field}"]`)
+    await expect(control).toBeVisible()
+    const targets = new Map<string, string>()
+    for (const match of value.matchAll(/(\d+(?:\.\d+)?)([ywd])/g)) {
+        targets.set(match[2], match[1])
+    }
+    for (const unit of ['y', 'w', 'd'] as const) {
+        const target = targets.get(unit)
+        if (target === undefined) continue
+        const input = control.locator(`[data-duration-unit="${unit}"]`)
+        if (await input.count() === 0) {
+            const label = unit === 'y' ? '+ year' : unit === 'w' ? '+ week' : '+ day'
+            await control.getByRole('button', { name: label }).click()
+        }
+        await control.locator(`[data-duration-unit="${unit}"]`).fill(target)
+    }
 }
 
 export async function gotoCalc(page: Page) {
@@ -53,8 +73,8 @@ export async function fillCycleRow(
         await variantSelect.selectOption(variant)
     }
     await row.locator(`input[name="cycle.${index}.dose"]`).fill(dose)
-    await row.locator(`input[name="cycle.${index}.start"]`).fill(start)
-    await row.locator(`input[name="cycle.${index}.duration"]`).fill(duration)
+    await setCoarseDuration(row, `cycle.${index}.start`, start)
+    await setCoarseDuration(row, `cycle.${index}.duration`, duration)
     await row.locator(`select[name="cycle.${index}.freqName"]`).selectOption(frequency)
 }
 

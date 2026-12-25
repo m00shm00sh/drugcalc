@@ -41,3 +41,137 @@ fieldset {
 fieldset.invalid {
     border-color: red;
 }
+
+/* Coarse progressive-disclosure duration input (Calc start/duration). */
+.duration-control {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.3rem;
+    border: 1px solid #9ca3af;
+    border-radius: 0.375rem;
+    background: rgb(17 24 39 / 35%);
+    min-width: 0;
+}
+
+.duration-segments {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.duration-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.1rem 0.2rem;
+    border-radius: 0.25rem;
+    background: rgb(156 163 175 / 20%);
+}
+
+.duration-segment-field {
+    min-width: 0;
+    gap: 0;
+}
+
+.duration-segment-input,
+.duration-legacy-input {
+    width: 3rem;
+    padding: 0.15rem 0.25rem;
+    border: 0;
+    border-radius: 0.2rem;
+    background: #9ca3af;
+    color: #111827;
+    text-align: right;
+    text-indent: 0;
+    font: inherit;
+    font-size: 0.8rem;
+}
+
+.duration-legacy-input {
+    width: 4.5rem;
+}
+
+.duration-segment-input:focus,
+.duration-legacy-input:focus {
+    outline: 2px solid #60a5fa;
+    outline-offset: 1px;
+}
+
+.duration-segment-unit {
+    font-size: 0.75rem;
+    color: #f3f4f6;
+    padding-right: 0.1rem;
+}
+
+.duration-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+}
+
+.duration-step-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.1rem;
+    border-radius: 0.25rem;
+    background: rgb(255 255 255 / 7%);
+}
+
+.duration-step-label {
+    font-size: 0.55rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #d1d5db;
+    padding: 0 0.15rem;
+}
+
+.duration-step-btn,
+.duration-add-btn {
+    border: 1px solid rgb(255 255 255 / 25%);
+    background: #4b5563;
+    color: #fff;
+    border-radius: 0.2rem;
+    padding: 0.12rem 0.3rem;
+    font-size: 0.65rem;
+    line-height: 1.35;
+    cursor: pointer;
+    margin: 0;
+}
+
+.duration-step-btn:hover,
+.duration-add-btn:hover {
+    background: #6b7280;
+}
+
+.duration-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+}
+
+.duration-add-btn {
+    border-style: dashed;
+    background: transparent;
+    color: #dbeafe;
+}
+
+.duration-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem;
+    font-size: 0.6rem;
+    color: #d1d5db;
+}
+
+.duration-preview {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #e5e7eb;
+}
+
+.duration-tier {
+    color: #d1d5db;
+}

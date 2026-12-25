@@ -1,5 +1,5 @@
 import { expect, test } from 'playwright/test'
-import { fillCycleRow, gotoCalc, requiredEnv } from './helpers'
+import { fillCycleRow, gotoCalc, requiredEnv, setCoarseDuration } from './helpers'
 
 test.describe('public calc flow', () => {
     test('@smoke evaluates a cycle, persists the form to the URL, and renders a plot', async ({
@@ -39,7 +39,9 @@ test.describe('public calc flow', () => {
         await page.reload()
         await expect(page.getByRole('heading', { name: 'Cycle' })).toBeVisible()
         await expect(page.locator('input[name="cycle.0.dose"]')).toHaveValue('100')
-        await expect(page.locator('input[name="cycle.0.duration"]')).toHaveValue('3d')
+        await expect(
+            page.locator('[data-duration-field="cycle.0.duration"] .duration-preview'),
+        ).toHaveText('3d')
         await expect(page.locator('select[name="cycle.0.freqName"]')).toHaveValue('every day')
     })
 
@@ -144,5 +146,58 @@ test.describe('public calc flow', () => {
             expect(body[key].x.length).toBe(body[key].y.length)
         }
         await expect(page.locator('.js-plotly-plot')).toBeVisible()
+    })
+
+    test('@smoke builds coarse start/duration with progressive units and adaptive steps', async ({
+        page,
+    }) => {
+        await gotoCalc(page)
+        const row = page
+            .locator('fieldset')
+            .filter({ has: page.locator('[name="cycle.0.compoundOrBlend"]') })
+            .first()
+        const start = row.locator('[data-duration-field="cycle.0.start"]')
+        await expect(start.locator('[data-duration-unit="y"]')).toHaveCount(0)
+        await expect(start.locator('[data-duration-unit="w"]')).toBeVisible()
+        await expect(start.locator('[data-duration-unit="d"]')).toHaveCount(0)
+
+        await start.getByRole('button', { name: '+ year' }).click()
+        await start.getByRole('button', { name: '+ day' }).click()
+        await start.locator('[data-duration-unit="y"]').fill('1')
+        await start.locator('[data-duration-unit="w"]').fill('2')
+        await start.locator('[data-duration-unit="d"]').fill('3.5')
+        await expect(start.locator('.duration-preview')).toHaveText('1y2w3.5d')
+
+        await start.getByRole('button', { name: 'start plus 1y' }).click()
+        await expect(start.locator('.duration-preview')).toHaveText('2y2w3.5d')
+        await start.getByRole('button', { name: 'start minus 1y' }).click()
+        await expect(start.locator('.duration-preview')).toHaveText('1y2w3.5d')
+        await start.getByRole('button', { name: 'start plus 1w' }).click()
+        await expect(start.locator('.duration-preview')).toHaveText('1y3w3.5d')
+
+        await setCoarseDuration(row, 'cycle.0.duration', '1w')
+        await expect(
+            row.locator('[data-duration-field="cycle.0.duration"] .duration-preview'),
+        ).toHaveText('1w')
+        await row.locator('select[name="cycle.0.compoundOrBlend"]').selectOption('anavar')
+        await row.locator('input[name="cycle.0.dose"]').fill('100')
+        await row.locator('select[name="cycle.0.freqName"]').selectOption('every day')
+
+        const calcResponse = page.waitForResponse(
+            (response) =>
+                response.url().endsWith('/api/calc') && response.request().method() === 'POST',
+        )
+        await page.getByRole('button', { name: 'Evaluate' }).click()
+        const response = await calcResponse
+        const payload = response.request().postDataJSON()
+        expect(payload.cycle[0].start).toBe('PT9324H')
+        expect(payload.cycle[0].duration).toBe('PT168H')
+        expect(response.status()).toBe(200)
+        const body = await response.json()
+        expect(Object.keys(body)).toContain('anavar')
+        expect(body.anavar.x.length).toBeGreaterThan(0)
+        expect(body.anavar.x.length).toBe(body.anavar.y.length)
+        await expect(page.locator('.js-plotly-plot')).toBeVisible()
+        await expect(page.locator('.js-plotly-plot .legendtext').first()).toContainText('anavar')
     })
 })

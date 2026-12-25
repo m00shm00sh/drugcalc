@@ -32,6 +32,19 @@ const mockAllCalcEndpoints = () => {
     mockNextFetch(['tf1'])               // /api/data/transformers/frequencies
 }
 
+const setCoarseDay = (container: HTMLElement, field: string, value: string) => {
+    const control = container.querySelector(`[data-duration-field="${field}"]`) as HTMLElement
+    let input = control.querySelector('input[data-duration-unit="d"]') as HTMLInputElement | null
+    if (input === null) {
+        const addDay = Array.from(control.querySelectorAll('button')).find(
+            (button) => button.textContent === '+ day',
+        ) as HTMLButtonElement
+        fireEvent.click(addDay)
+        input = control.querySelector('input[data-duration-unit="d"]') as HTMLInputElement
+    }
+    fireEvent.change(input, {target: {value}})
+}
+
 describe('Calc', () => {
     afterEach(() => {
         cleanup()
@@ -120,13 +133,11 @@ describe('Calc', () => {
         const doseInput = container.querySelector('input[name="cycle.0.dose"]') as HTMLInputElement
         fireEvent.change(doseInput, {target: {value: '10'}})
 
-        // Set start (display duration format '1d' -> converted to ISO8601 'PT24H')
-        const startInput = container.querySelector('input[name="cycle.0.start"]') as HTMLInputElement
-        fireEvent.change(startInput, {target: {value: '1d'}})
+        // Set start (coarse display duration '1d' -> converted to ISO8601 'PT24H')
+        setCoarseDay(container, 'cycle.0.start', '1')
 
-        // Set duration (display duration format '2h' -> converted to ISO8601 'PT2H')
-        const durationInput = container.querySelector('input[name="cycle.0.duration"]') as HTMLInputElement
-        fireEvent.change(durationInput, {target: {value: '2h'}})
+        // Set duration (coarse display duration '0.5d' -> converted to ISO8601 'PT12H')
+        setCoarseDay(container, 'cycle.0.duration', '0.5')
 
         // Set freqName (defaults to '' from initial values, must be set explicitly)
         const freqSelect = container.querySelector('select[name="cycle.0.freqName"]') as HTMLSelectElement
@@ -150,7 +161,7 @@ describe('Calc', () => {
                 variantOrTransformer: 'v1',
                 dose: 10,
                 start: 'PT24H',
-                duration: 'PT2H',
+                duration: 'PT12H',
                 freqName: 'f1',
                 group: 0,
             }],
@@ -236,13 +247,9 @@ describe('Calc', () => {
         const doseInput = container.querySelector('input[name="cycle.0.dose"]') as HTMLInputElement
         fireEvent.change(doseInput, {target: {value: '10'}})
 
-        // Set start
-        const startInput = container.querySelector('input[name="cycle.0.start"]') as HTMLInputElement
-        fireEvent.change(startInput, {target: {value: '1d'}})
-
-        // Set duration
-        const durationInput = container.querySelector('input[name="cycle.0.duration"]') as HTMLInputElement
-        fireEvent.change(durationInput, {target: {value: '2h'}})
+        // Set start and duration
+        setCoarseDay(container, 'cycle.0.start', '1')
+        setCoarseDay(container, 'cycle.0.duration', '0.5')
 
         // Set freqName
         const freqSelect = container.querySelector('select[name="cycle.0.freqName"]') as HTMLSelectElement
@@ -388,12 +395,8 @@ describe('Calc', () => {
         fireEvent.change(container.querySelector('input[name="cycle.0.dose"]') as HTMLInputElement, {
             target: {value: '10'},
         })
-        fireEvent.change(container.querySelector('input[name="cycle.0.start"]') as HTMLInputElement, {
-            target: {value: '1d'},
-        })
-        fireEvent.change(container.querySelector('input[name="cycle.0.duration"]') as HTMLInputElement, {
-            target: {value: '2h'},
-        })
+        setCoarseDay(container, 'cycle.0.start', '1')
+        setCoarseDay(container, 'cycle.0.duration', '0.5')
         fireEvent.change(container.querySelector('select[name="cycle.0.freqName"]') as HTMLSelectElement, {
             target: {value: 'f1'},
         })
@@ -470,6 +473,10 @@ describe('Calc', () => {
             name: string,
             value: string,
         ) => {
+            if (name === 'start' || name === 'duration') {
+                setCoarseDay(container, `cycle.${row}.${name}`, value)
+                return
+            }
             const el = container.querySelector(
                 `[name="cycle.${row}.${name}"]`,
             ) as HTMLInputElement | HTMLSelectElement
@@ -555,8 +562,8 @@ describe('Calc', () => {
 
             for (const [row, dose] of [['0', '10'], ['1', '20']] as const) {
                 changeField(container, Number(row), 'dose', dose)
-                changeField(container, Number(row), 'start', '1d')
-                changeField(container, Number(row), 'duration', '2h')
+                changeField(container, Number(row), 'start', '1')
+                changeField(container, Number(row), 'duration', '0.5')
                 changeField(container, Number(row), 'freqName', 'f1')
             }
 
@@ -574,7 +581,7 @@ describe('Calc', () => {
                     variantOrTransformer: 'v1',
                     dose: 10,
                     start: 'PT24H',
-                    duration: 'PT2H',
+                    duration: 'PT12H',
                     freqName: 'f1',
                     group: 1,
                 },
@@ -583,7 +590,7 @@ describe('Calc', () => {
                     variantOrTransformer: 'v2',
                     dose: 20,
                     start: 'PT24H',
-                    duration: 'PT2H',
+                    duration: 'PT12H',
                     freqName: 'f1',
                     group: 0,
                 },

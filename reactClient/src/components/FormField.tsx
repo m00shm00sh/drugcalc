@@ -1,5 +1,5 @@
 import classNames from 'classnames'
-import type { ReactElement, SyntheticEvent } from 'react'
+import type { InputHTMLAttributes, ReactElement, Ref, SyntheticEvent } from 'react'
 import type { FieldError, FieldPath, FieldValues } from 'react-hook-form'
 import { useFormContext } from 'react-hook-form'
 import { fieldsFilterer } from '../util/filter-setif'
@@ -7,14 +7,25 @@ import type { Nullable } from '../util/util'
 import { ErrorMessage } from './widgets/ErrorMessage'
 import { Flex } from './widgets/RowCol'
 
+type ExtraInputProps = Omit<
+    InputHTMLAttributes<HTMLInputElement>,
+    'type' | 'name' | 'value' | 'onChange' | 'onBlur'
+> & Record<`data-${string}`, string | undefined>
+
 export type FieldProps<T extends FieldValues, E extends Element> = {
     type?: string
     label?: string
-    name: FieldPath<T>
+    name?: FieldPath<T>
+    value?: string
+    error?: string
+    showError?: boolean
+    inputRef?: Ref<HTMLInputElement>
+    inputProps?: ExtraInputProps
     roValue?: string
     blockClasses?: readonly string[]
     inpClasses?: readonly string[]
     onChange?: (event: SyntheticEvent<E>) => void
+    onBlur?: (event: SyntheticEvent<E>) => void
 }
 
 type FieldHasPlaceholder = { placeholder: string }
@@ -66,18 +77,26 @@ export function FormInput<T extends FieldValues>({
     type,
     label,
     name,
+    value,
+    error,
+    showError = true,
+    inputRef,
+    inputProps,
     onChange,
+    onBlur,
     ...props
 }: FieldPropsAny<T, HTMLInputElement>): ReactElement {
     const {
         register,
         formState: { errors },
     } = useFormContext<T>()
-    const errorValue = getChain<FieldError>(errors, name)
+    const errorValue = name ? getChain<FieldError>(errors, name) : undefined
+    const errorText = error ?? errorValue?.message
     const inputClasses = [...(inpClasses ?? [])]
     let placeholder: Nullable<string>
     const valueAsNumber = type === 'number'
     const ro = ('roValue' in props)
+    const controlled = !name && value !== undefined
     if (name && ro)
         throw Error('name and roValue are mutually exclusive props')
     if (['text', 'password', 'number'].indexOf(type ?? '') >= 0 && 'placeholder' in props) {
@@ -88,6 +107,7 @@ export function FormInput<T extends FieldValues>({
         <Flex dir="col" auxClasses={blockClasses}>
             <OptionalLabel label={label} />
             <input
+                ref={inputRef}
                 className={classNames(
                     'bg-gray-400 text-gray-900',
                     'focus:ring',
@@ -98,16 +118,19 @@ export function FormInput<T extends FieldValues>({
                 placeholder={placeholder}
                 {...(name && register(name, {
                     onChange,
+                    onBlur,
                     valueAsNumber: valueAsNumber,
                     ...getPropsForRegister(props),
                 }))}
+                {...(controlled && { value, onChange, onBlur })}
+                {...inputProps}
                 {...(ro && {
                     readOnly: true,
                     value: props.roValue
                 })}
                 {...getPropsForInput(props)}
             />
-            {type !== 'checkbox' && <ErrorMessage text={errorValue?.message} />}
+            {showError && type !== 'checkbox' && <ErrorMessage text={errorText} />}
         </Flex>
     )
 }
@@ -144,6 +167,7 @@ export function FormSelectWithOptions<T extends FieldValues>({
     defaultValue,
     optionValues,
 }: FieldProps<T, HTMLSelectElement> & {
+    name: FieldPath<T>
     defaultValue?: string
     optionValues: OptionValues
 }): Nullable<ReactElement> {
@@ -182,7 +206,7 @@ export function FormTextArea<T extends FieldValues>({
     label,
     name,
     onChange,
-}: FieldProps<T, HTMLTextAreaElement> & Partial<FieldHasPlaceholder>): ReactElement {
+}: FieldProps<T, HTMLTextAreaElement> & { name: FieldPath<T> } & Partial<FieldHasPlaceholder>): ReactElement {
     const {
         register,
         formState: { errors },
