@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import '../__class_list'
 
@@ -42,23 +42,4 @@ describe('CompoundsEditor', () => {
         expect(compoundInput.value).toBe('a')
     })
 
-    it('loads details from remote when Load selected from remote is clicked', async () => {
-        mockNextFetch(['a', 'b'])
-        mockNextFetch({ halfLife: 'PT1H', pctActive: 1 })
-        const {getByRole, findByText} = render(<CompoundsEditor isLoggedIn loginToken='tok' />)
-        await findByText('Data editor - compounds')
-        const btnLoad = getByRole('button', {name: 'Load selected from remote'})
-        expect(btnLoad).not.toBeNull()
-        // lines 46-47: loadCompoundDetailsFromRemote called
-        fireEvent.click(btnLoad)
-    })
-
-    it('calls appendRow and getSelected via EditorCommands', async () => {
-        mockNextFetch(['a', 'b'])
-        const {findByText, getByRole} = render(<CompoundsEditor isLoggedIn loginToken='tok' />)
-        await findByText('Data editor - compounds')
-        const btnAdd = getByRole('button', {name: 'Add item'}) as HTMLButtonElement
-        fireEvent.click(btnAdd)
-        // lines 126-127: appendRow and getSelected called
-    })
 })

@@ -41,7 +41,13 @@ internal class CalcLimitsEndpointsTest {
     }
 
     @Test
-    fun `config, duration, dose and entry count limits return 400`() = withServer(RO_ALL) {
+    fun `calc limit endpoints return 400 and valid boundary returns 200`() = withServer(RO_ALL) {
+        configDurationDoseEntryCountLimits()
+        frequencyTCmaxAndHalfLifeLimits()
+        decodedCycleAndOutputCaps()
+    }
+
+    private suspend fun io.ktor.client.HttpClient.configDurationDoseEntryCountLimits() {
         assertRejected(
             CycleRequest(cycle = listOf(cycle(duration = 401.days)), config = null),
             "exceeds maximum"
@@ -67,8 +73,7 @@ internal class CalcLimitsEndpointsTest {
         )
     }
 
-    @Test
-    fun `frequency, tCmax and halfLife limits return 400`() = withServer(RO_ALL) {
+    private suspend fun io.ktor.client.HttpClient.frequencyTCmaxAndHalfLifeLimits() {
         val dayTick = ProxyMap<Config>("tickDuration" to 1.days)
         val largeTCmax = Data(
             compounds = mapOf(
@@ -124,8 +129,7 @@ internal class CalcLimitsEndpointsTest {
         )
     }
 
-    @Test
-    fun `decoded cycle and output caps return 400 and valid one-year cycle returns 200`() = withServer(RO_ALL) {
+    private suspend fun io.ktor.client.HttpClient.decodedCycleAndOutputCaps() {
         val dayTick = ProxyMap<Config>("tickDuration" to 1.days)
         assertRejected(
             CycleRequest(

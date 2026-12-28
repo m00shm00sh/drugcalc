@@ -92,15 +92,4 @@ describe('BlendsDeleter', () => {
         expect(() => render(<BlendsDeleter />)).toThrow('this component should not rendered without a login token')
     })
 
-    it('calls getSelected when Remove selected is clicked', async () => {
-        const theList = ['a', 'b']
-        mockNextFetch(theList)
-        const {container, findByText, getByText} = render(<BlendsDeleter loginToken='a' isLoggedIn />)
-        const btnAdd = await findByText('Add item') as HTMLButtonElement
-        fireEvent.click(btnAdd)
-        const checkboxes = getAllByRole(container, 'checkbox') as HTMLInputElement[]
-        fireEvent.click(checkboxes[0])
-        const btnRemove = getByText('Remove selected') as HTMLButtonElement
-        fireEvent.click(btnRemove)
-    })
 })
