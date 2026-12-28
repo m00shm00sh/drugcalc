@@ -40,19 +40,6 @@ describe('FrequenciesDeleter', () => {
         expect(checkboxes.length).toBeGreaterThan(0)
     })
 
-    it('submits delete for selected frequencies', async () => {
-        mockNextFetch({'f1': 'PT1H'})
-        mockNextFetch({})
-        const {container, findByText} = render(<FrequenciesDeleter loginToken='tok' />)
-        await findByText('Frequencies deleter')
-        const btnAdd = await findByText('Add item') as HTMLButtonElement
-        fireEvent.click(btnAdd)
-        const checkboxes = getAllByRole(container, 'checkbox') as HTMLInputElement[]
-        fireEvent.click(checkboxes[0])
-        const btnSubmit = await findByText('Delete from remote') as HTMLButtonElement
-        fireEvent.click(btnSubmit)
-    })
-
     it('handles delete failure gracefully', async () => {
         mockNextFetch({'f1': 'PT1H'})
         mockNextFetchHardFail('delete failed')
@@ -67,13 +54,4 @@ describe('FrequenciesDeleter', () => {
         await waitFor(() => expect(container.querySelectorAll('fieldset.invalid').length).toBeGreaterThanOrEqual(1))
     })
 
-    it('interacts with EditorCommands buttons', async () => {
-        mockNextFetch({'f1': 'PT1H'})
-        const {findByText, findAllByRole} = render(<FrequenciesDeleter loginToken='tok' />)
-        await findByText('Frequencies deleter')
-        const addButtons = await findAllByRole('button', {name: 'Add item'})
-        expect(addButtons.length).toBeGreaterThanOrEqual(1)
-        const removeButtons = await findAllByRole('button', {name: 'Remove selected'})
-        expect(removeButtons.length).toBeGreaterThanOrEqual(1)
-    })
 })

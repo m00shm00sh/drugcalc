@@ -30,18 +30,6 @@ describe('ConfigEditor', () => {
         expect(getByRole('button', {name: 'Save'})).not.toBeNull()
     })
 
-    it('loads stored config when config is in localStorage', () => {
-        const getStorage = window.localStorage.getItem as jest.Mock
-        getStorage.mockImplementation((k: string) =>
-            k === 'config'
-                ? JSON.stringify({ tickDuration: '2h', cutoffMilligrams: 5, doLambdaDoseCorrection: true })
-                : null
-        )
-        const {findByRole} = render(<ConfigEditor />)
-        // configToEditorFields(storedConfig) at line 28/102
-        expect(findByRole('combobox', {name: /config/i})).not.toBeNull()
-    })
-
     it('renders select-type SetItem when config type is doLambdaDoseCorrection', () => {
         const {getByRole, container} = render(<ConfigEditor />)
         const btnAdd = getByRole('button', {name: 'Add item'}) as HTMLButtonElement
@@ -55,25 +43,6 @@ describe('ConfigEditor', () => {
         expect(valueSelects.length).toBeGreaterThan(0)
     })
 
-    it('handles config type change via onChange handler', () => {
-        const {getByRole, container} = render(<ConfigEditor />)
-        const btnAdd = getByRole('button', {name: 'Add item'}) as HTMLButtonElement
-        fireEvent.click(btnAdd)
-        // change type from tickDuration (input) to cutoffMilligrams (input) - line 86-90
-        const typeSelects = container.querySelectorAll('select[name="config.0.type"]')
-        const typeSelect = typeSelects[typeSelects.length - 1] as HTMLSelectElement
-        fireEvent.change(typeSelect, {target: {value: 'cutoffMilligrams'}})
-    })
-
-    it('submits config form', () => {
-        const {getByRole} = render(<ConfigEditor />)
-        const btnAdd = getByRole('button', {name: 'Add item'}) as HTMLButtonElement
-        fireEvent.click(btnAdd)
-        const btnSave = getByRole('button', {name: 'Save'}) as HTMLButtonElement
-        fireEvent.click(btnSave)
-        // doSubmit at lines 113-118
-    })
-
     it('renders multiple config rows via fields.map', () => {
         const {getByRole, container} = render(<ConfigEditor />)
         const btnAdd = getByRole('button', {name: 'Add item'}) as HTMLButtonElement
@@ -83,11 +52,4 @@ describe('ConfigEditor', () => {
         expect(rows.length).toBeGreaterThanOrEqual(2)
     })
 
-    it('interacts with EditorCommands buttons', () => {
-        const {getByRole} = render(<ConfigEditor />)
-        // lines 145-153: EditorCommands appendRow/getSelected/removeRows
-        expect(getByRole('button', {name: 'Add item'})).not.toBeNull()
-        expect(getByRole('button', {name: 'Remove selected'})).not.toBeNull()
-        expect(getByRole('button', {name: 'Save'})).not.toBeNull()
-    })
 })

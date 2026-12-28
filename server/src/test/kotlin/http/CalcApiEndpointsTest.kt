@@ -9,28 +9,26 @@ import com.moshy.drugcalc.commontest.CheckArg
 import com.moshy.drugcalc.commontest.assertGreater
 import com.moshy.drugcalc.commontest.assertSetsAreEqual
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.Arguments
-import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.api.Test
 import kotlin.time.*
 import kotlin.time.times
 
 internal class CalcApiEndpointsTest {
-    @MethodSource("casesForTestCycle")
-    @ParameterizedTest(name = "{0}")
-    fun `test cycle (POST)`(name: String, c: CheckArg<CycleResult<XYList>, CycleRequest>) = withServer(RO_ALL) {
-        c.invokeSuspend c@ {
-            testEndpoint<CycleRequest, CycleResult<XYList>>(Method.PostJson, "/api/calc", reqBody = this@c)
+    @Test
+    fun `test cycle (POST)`() = withServer(RO_ALL) {
+        for ((_, c) in casesForTestCycle()) {
+            c.invokeSuspend c@ {
+                testEndpoint<CycleRequest, CycleResult<XYList>>(Method.PostJson, "/api/calc", reqBody = this@c)
+            }
         }
     }
 
     companion object {
-        @JvmStatic
-        fun casesForTestCycle(): List<Arguments> {
+        private fun casesForTestCycle(): List<Pair<String, CheckArg<CycleResult<XYList>, CycleRequest>>> {
             val DAY = 1.toDuration(DurationUnit.DAYS)
             val tick = 0.25 * DAY
             return buildList {
-                add(Arguments.of("compound+transformer",
+                add("compound+transformer" to
                     CheckArg.nothrow<CycleResult<XYList>, _>(CycleRequest(
                                 config = ProxyMap<Config>("tickDuration" to tick),
                                 cycle = listOf(
@@ -60,8 +58,8 @@ internal class CalcApiEndpointsTest {
                         assertTrue(vm.x.asSequence().zipWithNext { a, b -> (b - a) == 2 * DAY }.all { it })
                         assertTrue(vm.plotType == XYList.PlotType.BAR)
                     }
-                ))
-                add(Arguments.of("compound+transformer split by group",
+                )
+                add("compound+transformer split by group" to
                     CheckArg.nothrow<CycleResult<XYList>, _>(CycleRequest(
                                 config = ProxyMap<Config>("tickDuration" to tick),
                                 cycle = listOf(
@@ -107,7 +105,7 @@ internal class CalcApiEndpointsTest {
                         val vm1 = it["1:anavar:median"]!!
                         assertTrue(vm1.x.asSequence().zipWithNext { a, b -> (b - a) == 2 * DAY }.all { it })
                     }
-                ))
+                )
             }
         }
     }

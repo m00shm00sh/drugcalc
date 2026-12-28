@@ -79,15 +79,6 @@ internal class DataApiEndpointsTest {
     }
 
 
-    @Test
-    fun `testPostData f`() =
-        /* the actual reqBody type would be Map<String, Map<String, CompoundInfo | BlendValue | FrequencyValue>>
-         * but the map is empty so it really doesn't matter
-         */
-        testExpectedFailures<Map<String, Map<String, Unit>>>(Method.PostJson, "/api/data",
-            emptyMap(), listOf("{\"compounds\":[]}")
-        )
-
     /*
      * /api/data DELETE
      */
@@ -133,22 +124,11 @@ internal class DataApiEndpointsTest {
     }
 
     @Test
-    fun `testClearData f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data")
-
-    /*
-     *  /api/data/compounds GET
-     */
-
-    @Test
-    fun testGetCompounds() = withServer(RO_ALL) {
+    fun `read-only data endpoints`() = withServer(RO_ALL) {
+        val expectedCompounds = DataControllerTestSupport.expectedCompoundNames
         testEndpoint<Unit, List<CompoundBase>>(Method.GetJson, "/api/data/compounds") {
-            assertEquals(DataControllerTestSupport.expectedCompoundNames, this)
+            assertEquals(expectedCompounds, this)
         }
-    }
-
-    @Test
-    fun `rejects out-of-range pagination limits`() = withServer(RO_ALL) {
         for (limit in listOf("0", "-1", "1001")) {
             testEndpoint<Unit, Unit>(
                 Method.GetJson,
@@ -163,6 +143,86 @@ internal class DataApiEndpointsTest {
         ) {
             assertTrue(isNotEmpty())
         }
+
+        // /api/data/compounds/{c}
+        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/anavar") {
+            assertTrue(isEmpty())
+        }
+        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/+ANAVAR+",
+            message = "{} (case fold and trim)"
+        ) {
+            assertTrue(isEmpty())
+        }
+        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/testosterone") {
+            assertFalse(isEmpty())
+        }
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/waldo-spam",
+            responseCode = HttpStatusCode.NotFound
+        )
+
+        // /api/data/compounds/{c}/{v}
+        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/anavar/-",
+            message = "{} (empty variant)"
+        )
+        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/testosterone/enanthate",
+            message = "{} (non-empty variant)"
+        )
+        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/testosterone/+ENANTHATE++",
+            message = "{} (variant case-fold and trim)"
+        )
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/testoterone/ham",
+            responseCode = HttpStatusCode.NotFound,
+            message = "{} (invalid variant)"
+        )
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/ham/spam",
+            responseCode = HttpStatusCode.NotFound,
+            message = "{} (invalid compound)"
+        )
+
+        // /api/data/blends
+        testEndpoint<Unit, List<BlendName>>(Method.GetJson, "/api/data/blends") {
+            assertEquals(DataControllerTestSupport.expectedBlendNames, this)
+        }
+        testEndpoint<Unit, BlendValue>(Method.GetJson, "/api/data/blends/sustanon+250")
+        testEndpoint<Unit, BlendValue>(Method.GetJson, "/api/data/blends/+SUSTANON+250+")
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/blends/ham",
+            responseCode = HttpStatusCode.NotFound
+        )
+
+        // /api/data/frequencies
+        testEndpoint<Unit, List<FrequencyName>>(Method.GetJson, "/api/data/frequencies") {
+            assertEquals(DataControllerTestSupport.expectedFrequencyNames, this)
+        }
+        testEndpoint<Unit, FrequencyValue>(Method.GetJson, "/api/data/frequencies/every+day")
+        testEndpoint<Unit, FrequencyValue>(Method.GetJson, "/api/data/frequencies/+EVERY+DAY+")
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/frequencies/ham",
+            responseCode = HttpStatusCode.NotFound
+        )
+        testEndpoint<Unit, Map<String, Duration>>(Method.GetJson, "/api/data/frequencies.w") {
+            values.zipWithNext { a, b ->
+                assertLessOrEqual(b, a)
+            }
+        }
+
+        // /api/data/transformers
+        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/transformers/names") {
+            assertSetsAreEqual(getTransformersInfo().keys, toSet())
+        }
+        testEndpoint<Unit, TransformerInfo>(Method.GetJson, "/api/data/transformers/names/median") {
+            assertEquals(getTransformersInfo()["median"], this)
+        }
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/transformers/names/ham",
+            responseCode = HttpStatusCode.NotFound
+        )
+        testEndpoint<Unit, List<FrequencyName>>(Method.GetJson, "/api/data/transformers/frequencies") {
+            assertSetsAreEqual(TRANSFORMER_FREQ_INFO.keys, toSet())
+        }
+        testEndpoint<Unit, String>(Method.GetJson, "/api/data/transformers/frequencies/.") {
+            assertEquals(TRANSFORMER_FREQ_INFO[FrequencyName(".")], this)
+        }
+        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/transformers/names/frequencies/ham",
+            responseCode = HttpStatusCode.NotFound
+        )
     }
 
     @Test
@@ -314,15 +374,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPostCompounds f`() =
-        testExpectedFailures<CompoundsMap>(Method.PostJson,"/api/data/compounds",
-            emptyMap(), listOf(
-                "{\"a\":[]}",
-                "{\"a\":{\"halfLife\":\"-1d\"}}",
-                "{\"a\":{\"halfLife\":\"1d\",\"tCmax\":\"-1h\"}}"
-        ))
-
     /*
      * /api/data/compounds PATCH
      */
@@ -345,15 +396,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPatchCompounds f`() =
-        testExpectedFailures<Map<String, ProxyMap<CompoundInfo>>>(Method.PatchJson, "/api/data/compounds",
-            emptyMap(), listOf(
-                "{\"anavar\":{\"halLife\":\"-1d\"}}",
-                "{\"a\":{\"halfLife\":\"-1d\"}}",
-                "{\"a\":{\"tCmax\":\"-1h\"}}"
-        ))
-
     /*
      * /api/data/compounds DELETE
      */
@@ -373,31 +415,9 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testDeleteCompounds f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/compounds")
-
     /*
      * /api/data/compounds/{c} GET
      */
-
-    @Test
-    fun testGetCompoundBase() = withServer(RO_ALL) {
-        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/anavar") {
-            assertTrue(isEmpty())
-        }
-        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/+ANAVAR+",
-            message = "{} (case fold and trim)"
-        ) {
-            assertTrue(isEmpty())
-        }
-        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/compounds/testosterone") {
-            assertFalse(isEmpty())
-        }
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/waldo-spam",
-            responseCode = HttpStatusCode.NotFound
-        )
-    }
 
     /*
      * /api/data/compounds/{c} POST
@@ -454,16 +474,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPostCompoundVariants f`() =
-        testExpectedFailures<Map<String, CompoundInfo>>(
-            Method.PostJson, "/api/data/compounds/ham",
-            emptyMap(), listOf(
-                "[]",
-                "{\"a\":{\"halfLife\":\"-1d\"}}"
-            )
-        )
-
     /*
      * /api/data/compounds/{c} DELETE
      */
@@ -489,34 +499,9 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testDeleteCompound f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/compounds/ham")
-
     /*
      * /api/data/compounds/{c}/{v} GET
      */
-
-    @Test
-    fun testGetCompoundVariant() = withServer(RO_ALL) {
-        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/anavar/-",
-            message = "{} (empty variant)"
-        )
-        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/testosterone/enanthate",
-            message = "{} (non-empty variant)"
-        )
-        testEndpoint<Unit, CompoundInfo>(Method.GetJson, "/api/data/compounds/testosterone/+ENANTHATE++",
-            message = "{} (variant case-fold and trim)"
-        )
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/testoterone/ham",
-            responseCode = HttpStatusCode.NotFound,
-            message = "{} (invalid variant)"
-        )
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/compounds/ham/spam",
-            responseCode = HttpStatusCode.NotFound,
-            message = "{} (invalid compound)"
-        )
-    }
 
     /*
      * /api/data/compounds/{c}/{v} PUT
@@ -583,14 +568,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPutCompoundVariant f`() =
-        testExpectedFailures<CompoundInfo>(Method.PutJson, "/api/data/compounds/ham/spam",
-            CompoundInfo(99.toDuration(DurationUnit.DAYS)), listOf(
-                "[]",
-                "{\"halfLife\":\"-1d\"}"
-        ))
-
     /*
      * /api/data/compounds/{c}/{v} PATCH
      */
@@ -640,14 +617,6 @@ internal class DataApiEndpointsTest {
     }
 
 
-    @Test
-    fun `testPatchCompoundVariant f`() =
-        testExpectedFailures<CompoundDetailUpdateMap>(Method.PatchJson, "/api/data/compounds/ham/spam",
-            ProxyMap(CompoundInfo(99.toDuration(DurationUnit.DAYS))), listOf(
-                "[]",
-                "{\"halfLife\":\"-1d\"}"
-        ))
-
     /*
      * /api/data/compounds/{c}/{v} DELETE
      */
@@ -692,20 +661,9 @@ internal class DataApiEndpointsTest {
     }
 
 
-    @Test
-    fun `testDeleteCompoundVariant f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/compounds/ham/spam")
-
     /*
      *  /api/data/blends GET
      */
-
-    @Test
-    fun testGetBlends() = withServer(RO_ALL) {
-        testEndpoint<Unit, List<BlendName>>(Method.GetJson, "/api/data/blends") {
-            assertEquals(DataControllerTestSupport.expectedBlendNames, this)
-        }
-    }
 
     /*
      * /api/data/blends POST
@@ -742,15 +700,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPostBlends f`() =
-        testExpectedFailures<BlendsMap>(Method.PostJson,"/api/data/blends",
-            emptyMap(), listOf(
-                "{\"a\":[]}",
-                "{\"a\":{\"components\":{}}}",
-                "{\"a\":{\"components\":{\"c0\":1.0,\"c1\":1.0,\"c2\":1.0,\"c3\":1.0,\"c4\":1.0}}}"
-        ))
-
     /*
      * /api/data/blends DELETE
      */
@@ -766,22 +715,9 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testDeleteBlends f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/blends")
-
     /*
      * /api/data/blends/{b} GET
      */
-
-    @Test
-    fun testGetBlend() = withServer(RO_ALL) {
-        testEndpoint<Unit, BlendValue>(Method.GetJson, "/api/data/blends/sustanon+250")
-        testEndpoint<Unit, BlendValue>(Method.GetJson, "/api/data/blends/+SUSTANON+250+")
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/blends/ham",
-            responseCode = HttpStatusCode.NotFound
-        )
-    }
 
     /*
      * /api/data/blends/{b} PUT
@@ -819,19 +755,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPutBlend f`() =
-        testExpectedFailures<BlendValue>(Method.PutJson, "/api/data/blends/spam",
-            BlendValue(
-                mapOf(
-                    CompoundName("anavar") to 1.0,
-                    CompoundName("arimidex") to 1.0,
-                )
-            ), listOf(
-                "{\"a\":[]}",
-                "{\"components\":{}}"
-        ))
-
     /*
      * /api/data/blends/{b} DELETE
      */
@@ -852,20 +775,9 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testDeleteBlend f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/blends/spam")
-
     /*
      *  /api/data/frequencies GET
      */
-
-    @Test
-    fun testGetFrequencies() = withServer(RO_ALL) {
-        testEndpoint<Unit, List<FrequencyName>>(Method.GetJson, "/api/data/frequencies") {
-            assertEquals(DataControllerTestSupport.expectedFrequencyNames, this)
-        }
-    }
 
     /*
      * /api/data/frequencies POST
@@ -898,15 +810,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPostFrequencies f`() =
-        testExpectedFailures<FrequenciesMap>(Method.PostJson, "/api/data/frequencies/",
-            emptyMap(), listOf(
-            "{\"a\":[]}",
-            "{\"a\":{\"values\":[]}}",
-            "{\"a\":{\"values\":[${List(17) { "\"PT1H\"" }.joinToString(",")}]}}"
-        ))
-
     /*
      * /api/data/frequencies DELETE
      */
@@ -922,22 +825,9 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testDeleteFrequencies f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/frequencies")
-
     /*
      * /api/data/frequencies/{f} GET
      */
-
-    @Test
-    fun testGetFrequency() = withServer(RO_ALL) {
-        testEndpoint<Unit, FrequencyValue>(Method.GetJson, "/api/data/frequencies/every+day")
-        testEndpoint<Unit, FrequencyValue>(Method.GetJson, "/api/data/frequencies/+EVERY+DAY+")
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/frequencies/ham",
-            responseCode = HttpStatusCode.NotFound
-        )
-    }
 
     /*
      * /api/data/frequencies/{f} PUT
@@ -969,16 +859,6 @@ internal class DataApiEndpointsTest {
         }
     }
 
-    @Test
-    fun `testPutFrequency f`() =
-        testExpectedFailures<FrequencyValue>(Method.PutJson, "/api/data/frequencies/spam",
-                FrequencyValue(listOf(
-                    9999.toDuration(DurationUnit.DAYS)
-                )), listOf(
-                    "{\"a\":[]}",
-                    "{\"values\":[]}"
-        ))
-
     /*
      * /api/data/frequencies/{f}/ DELETE
      */
@@ -999,106 +879,81 @@ internal class DataApiEndpointsTest {
     }
 
     @Test
-    fun `testDeleteFrequency f`() =
-        testExpectedFailures<Unit>(Method.Delete, "/api/data/frequencies/spam")
-
-    /*
-     * /api/data/frequencies.w GET
-     */
-    @Test
-    fun testGetFrequenciesWeighted() = withServer(RO_ALL) {
-        testEndpoint<Unit, Map<String, Duration>>(Method.GetJson, "/api/data/frequencies.w") {
-            values.zipWithNext { a, b ->
-                assertLessOrEqual(b, a)
-            }
-        }
-    }
-
-    /*
-     *  /api/data/transformers/names GET
-     */
-
-    @Test
-    fun testGetTransformerNames() = withServer(RO_ALL) {
-        testEndpoint<Unit, List<String>>(Method.GetJson, "/api/data/transformers/names") {
-            assertSetsAreEqual(getTransformersInfo().keys, toSet())
-        }
-    }
-
-    /*
-     *  /api/data/transformers/names/{t} GET
-     */
-
-    @Test
-    fun testGetTransformerName() = withServer(RO_ALL) {
-        testEndpoint<Unit, TransformerInfo>(Method.GetJson, "/api/data/transformers/names/median") {
-            assertEquals(getTransformersInfo()["median"], this)
-        }
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/transformers/names/ham",
-            responseCode = HttpStatusCode.NotFound
-        )
-    }
-
-    /*
-     *  /api/data/transformers/frequencies GET
-     */
-
-    @Test
-    fun testGetTransformerFrequencies() = withServer(RO_ALL) {
-        testEndpoint<Unit, List<FrequencyName>>(Method.GetJson, "/api/data/transformers/frequencies") {
-            assertSetsAreEqual(TRANSFORMER_FREQ_INFO.keys, toSet())
-        }
-    }
-
-    /*
-     *  /api/data/transformers/frequencies/{t} GET
-     */
-
-    @Test
-    fun testGetTransformerFrequency() = withServer(RO_ALL) {
-        testEndpoint<Unit, String>(Method.GetJson, "/api/data/transformers/frequencies/.") {
-            assertEquals(TRANSFORMER_FREQ_INFO[FrequencyName(".")], this)
-        }
-        testEndpoint<Unit, Unit>(Method.GetJson, "/api/data/transformers/names/frequencies/ham",
-            responseCode = HttpStatusCode.NotFound
-        )
-    }
-
-    private inline fun <reified T> testExpectedFailures(
-        method: Method,
-        endpoint: String,
-        dummyBody: T = Unit as T,
-        badData: List<String> = emptyList()
-    ) {
-        // fail due to bad flag
+    fun `mutating endpoints are forbidden when server is read-only`() =
         withServer(RO_ALL, users, jwtConfig) {
             initializeJwts()
-            testEndpoint<T, Unit>(
-                method, endpoint, { bearerAuth(adminJwt) }, dummyBody,
-                HttpStatusCode.Forbidden,
-                "$method $endpoint should return status Forbidden when server flags are RO_ALL"
-            )
-        }
-        withServer(RO_CLEAR_AND_SOURCE, users, jwtConfig) {
-            // fail due to bad auth
-            testEndpoint<T, Unit>(
-                method, endpoint, { bearerAuth(userJwt) }, dummyBody,
-                HttpStatusCode.Forbidden,
-                "$method $endpoint should return status Forbidden when jwt lacks admin role"
-            )
-
-            testEndpoint<T, Unit>(
-                method, endpoint, reqBody = dummyBody, responseCode = HttpStatusCode.Unauthorized,
-                message = "$method $endpoint should return status Unauthorized when jwt is missing"
-            )
-            // fail due to bad data
-            for (data in badData) {
-                testEndpoint<String, Unit>(
-                    method, endpoint, { bearerAuth(adminJwt) }, data,
-                    HttpStatusCode.BadRequest,
-                    "$method $endpoint should return status Bad Request when body is invalid"
+            for (case in failureCases) {
+                assertFailure(
+                    case,
+                    HttpStatusCode.Forbidden,
+                    "${case.label} should return Forbidden when server flags are RO_ALL",
+                    adminJwt,
                 )
             }
+        }
+
+    @Test
+    fun `mutating endpoints reject bad auth and invalid bodies`() =
+        withServer(RO_CLEAR_AND_SOURCE, users, jwtConfig) {
+            initializeJwts()
+            for (case in failureCases) {
+                // fail due to bad auth
+                assertFailure(
+                    case,
+                    HttpStatusCode.Forbidden,
+                    "${case.label} should return Forbidden when jwt lacks admin role",
+                    userJwt,
+                )
+                assertFailure(
+                    case,
+                    HttpStatusCode.Unauthorized,
+                    "${case.label} should return Unauthorized when jwt is missing",
+                    token = null,
+                )
+                // fail due to bad data
+                for (data in case.badBodies) {
+                    assertFailure(
+                        case,
+                        HttpStatusCode.BadRequest,
+                        "${case.label} should return Bad Request when body is invalid: $data",
+                        adminJwt,
+                        body = data,
+                    )
+                }
+            }
+        }
+
+    private data class FailureCase(
+        val method: Method,
+        val endpoint: String,
+        val validBody: String? = null,
+        val badBodies: List<String> = emptyList(),
+    ) {
+        val label: String get() = "$method $endpoint"
+    }
+
+    private suspend fun HttpClient.assertFailure(
+        case: FailureCase,
+        expected: HttpStatusCode,
+        message: String,
+        token: String?,
+        body: String? = case.validBody,
+    ) {
+        val reqBuilder: HttpRequestBuilder.() -> Unit = {
+            if (token != null) bearerAuth(token)
+        }
+        if (body == null) {
+            testEndpoint<Unit, Unit>(
+                case.method, case.endpoint, reqBuilder,
+                responseCode = expected,
+                message = message,
+            )
+        } else {
+            testEndpoint<String, Unit>(
+                case.method, case.endpoint, reqBuilder, body,
+                responseCode = expected,
+                message = message,
+            )
         }
     }
 
@@ -1108,6 +963,92 @@ internal class DataApiEndpointsTest {
         private val RO_CLEAR_AND_SOURCE = DC_RO(RoFlag.SOURCE, RoFlag.FORBID_CLEAR)
         private lateinit var adminJwt: String
         private lateinit var userJwt: String
+
+        private val failureCases = listOf(
+            FailureCase(
+                Method.PostJson, "/api/data", validBody = "{}",
+                badBodies = listOf("{\"compounds\":[]}"),
+            ),
+            FailureCase(Method.Delete, "/api/data"),
+            FailureCase(
+                Method.PostJson, "/api/data/compounds", validBody = "{}",
+                badBodies = listOf(
+                    "{\"a\":[]}",
+                    "{\"a\":{\"halfLife\":\"-1d\"}}",
+                    "{\"a\":{\"halfLife\":\"1d\",\"tCmax\":\"-1h\"}}",
+                ),
+            ),
+            FailureCase(
+                Method.PatchJson, "/api/data/compounds", validBody = "{}",
+                badBodies = listOf(
+                    "{\"anavar\":{\"halLife\":\"-1d\"}}",
+                    "{\"a\":{\"halfLife\":\"-1d\"}}",
+                    "{\"a\":{\"tCmax\":\"-1h\"}}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/compounds"),
+            FailureCase(
+                Method.PostJson, "/api/data/compounds/ham", validBody = "{}",
+                badBodies = listOf(
+                    "[]",
+                    "{\"a\":{\"halfLife\":\"-1d\"}}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/compounds/ham"),
+            FailureCase(
+                Method.PutJson, "/api/data/compounds/ham/spam",
+                validBody = "{\"halfLife\":\"PT24H\"}",
+                badBodies = listOf(
+                    "[]",
+                    "{\"halfLife\":\"-1d\"}",
+                ),
+            ),
+            FailureCase(
+                Method.PatchJson, "/api/data/compounds/ham/spam",
+                validBody = "{\"halfLife\":\"PT24H\"}",
+                badBodies = listOf(
+                    "[]",
+                    "{\"halfLife\":\"-1d\"}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/compounds/ham/spam"),
+            FailureCase(
+                Method.PostJson, "/api/data/blends", validBody = "{}",
+                badBodies = listOf(
+                    "{\"a\":[]}",
+                    "{\"a\":{\"components\":{}}}",
+                    "{\"a\":{\"components\":{\"c0\":1.0,\"c1\":1.0,\"c2\":1.0,\"c3\":1.0,\"c4\":1.0}}}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/blends"),
+            FailureCase(
+                Method.PutJson, "/api/data/blends/spam",
+                validBody = "{\"components\":{\"a\":1.0,\"b\":1.0}}",
+                badBodies = listOf(
+                    "{\"a\":[]}",
+                    "{\"components\":{}}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/blends/spam"),
+            FailureCase(
+                Method.PostJson, "/api/data/frequencies/", validBody = "{}",
+                badBodies = listOf(
+                    "{\"a\":[]}",
+                    "{\"a\":{\"values\":[]}}",
+                    "{\"a\":{\"values\":[${List(17) { "\"PT1H\"" }.joinToString(",")}]}}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/frequencies"),
+            FailureCase(
+                Method.PutJson, "/api/data/frequencies/spam",
+                validBody = "{\"values\":[\"PT24H\"]}",
+                badBodies = listOf(
+                    "{\"a\":[]}",
+                    "{\"values\":[]}",
+                ),
+            ),
+            FailureCase(Method.Delete, "/api/data/frequencies/spam"),
+        )
 
         private suspend fun HttpClient.initializeJwts() {
             // initialize jwts at first instance of server

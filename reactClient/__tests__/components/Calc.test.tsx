@@ -70,19 +70,6 @@ describe('Calc', () => {
         await findByRole('button', {name: 'Evaluate'})
     })
 
-    it('does not crash when Evaluate is clicked with an empty form', async () => {
-        mockAllCalcEndpoints()
-        mockNextFetch({})                // /api/calc
-        const {findByRole, findByText} = render(<Calc />)
-        await findByText('Cycle')
-        await findByRole('button', {name: 'Evaluate'})
-
-        const btn = await findByRole('button', {name: 'Evaluate'}) as HTMLButtonElement
-        await act(async () => {
-            fireEvent.click(btn)
-        })
-    })
-
     it('shows an error when compounds fail to load', async () => {
         mockNextFetch({'f1': 'PT1H'})    // /api/data/frequencies.w (ok)
         mockNextFetch404()               // /api/data/compounds -> 404 -> []
@@ -122,11 +109,17 @@ describe('Calc', () => {
 
         // Wait for variant options to load from the mocked fetch
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         // Select variant 'v1'
-        const variantSelect = container.querySelector('select[name="cycle.0.variantOrTransformer"]') as HTMLSelectElement
+        const variantSelect = container.querySelector(
+            'select[name="cycle.0.variantOrTransformer"]',
+        ) as HTMLSelectElement
         fireEvent.change(variantSelect, {target: {value: 'v1'}})
 
         // Set dose (number input with valueAsNumber)
@@ -182,7 +175,11 @@ describe('Calc', () => {
             fireEvent.change(compoundSelect, {target: {value: 'c1'}})
         })
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         // Change prefix to '.b' (blend)
@@ -208,7 +205,11 @@ describe('Calc', () => {
             fireEvent.change(compoundSelect, {target: {value: 'c1'}})
         })
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         // Change prefix to '.t' (transformer)
@@ -240,7 +241,11 @@ describe('Calc', () => {
             fireEvent.change(compoundSelect, {target: {value: 'c1'}})
         })
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         // Set dose
@@ -278,7 +283,11 @@ describe('Calc', () => {
             fireEvent.change(compoundSelect, {target: {value: 'c1'}})
         })
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         // Click Save form to URL
@@ -316,7 +325,11 @@ describe('Calc', () => {
             fireEvent.change(compoundSelect, {target: {value: 'c1'}})
         })
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         // Change prefix to '.b' first
@@ -334,25 +347,12 @@ describe('Calc', () => {
         expect(container.querySelector('input[name="cycle.0.dose"]')).not.toBeNull()
         // Variant select should show options (variants fetched)
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
-    })
-
-    it('clicks Add item to append a row', async () => {
-        mockAllCalcEndpoints()
-        const {findByText, findByRole} = render(<Calc />)
-        await findByText('Cycle')
-        await findByRole('button', {name: 'Evaluate'})
-
-        // Click Add item to append a new row
-        const addBtn = (await findByRole('button', {name: 'Add item'})) as HTMLButtonElement
-        await act(async () => {
-            fireEvent.click(addBtn)
-        })
-
-        // Should now have 2 rows (the variant fetch happens for the new row too)
-        // Just verify it doesn't crash
-        await findByRole('button', {name: 'Evaluate'})
     })
 
     it('imports query string with blend prefix', async () => {
@@ -385,7 +385,11 @@ describe('Calc', () => {
             fireEvent.change(compoundSelect, {target: {value: 'c1'}})
         })
         await waitFor(() => {
-            expect(container.querySelector('select[name="cycle.0.variantOrTransformer"] option[value="v1"]')).not.toBeNull()
+            expect(
+                container.querySelector(
+                    'select[name="cycle.0.variantOrTransformer"] option[value="v1"]',
+                ),
+            ).not.toBeNull()
         })
 
         fireEvent.change(

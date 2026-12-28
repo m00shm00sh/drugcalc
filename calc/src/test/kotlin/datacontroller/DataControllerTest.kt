@@ -30,26 +30,42 @@ import kotlin.time.toDuration
 
 internal class DataControllerTest {
     @Test
-    fun getCompoundNames() = runTestWithTempController(RO_ALL) {
+    fun `read-only data controller operations`() = runTestWithTempController(RO_ALL) {
+        getCompoundNames()
+        getBlendNames()
+        getFrequencyNames()
+        `resolveNamesForCycle basic`()
+        `resolveNames basic`()
+        `resolveNames expand`()
+        `resolveNames f-missing`()
+        `resolveNames +auxData`()
+        `resolveNames +auxData override`()
+        `resolveNames +xfrm`()
+        `resolveNames +xfrm no-fail`()
+        `validate compounds consistency`()
+        `putEntries f-ro`()
+        `updateCompounds f-ro`()
+        `removeEntries f-ro`()
+        `clearEntries f-ro`()
+    }
+
+    private suspend fun DataController.getCompoundNames() {
         val actual = getCompoundNames()
         assertEquals(DataControllerTestSupport.expectedCompoundNames, actual)
     }
 
-    @Test
-    fun getBlendNames() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.getBlendNames() {
         val actual = getBlendNames()
         assertEquals(DataControllerTestSupport.expectedBlendNames, actual)
     }
 
-    @Test
-    fun getFrequencyNames() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.getFrequencyNames() {
         val actual = getFrequencyNames()
         assertEquals(DataControllerTestSupport.expectedFrequencyNames, actual)
     }
 
     // TODO: coverage +auxData
-    @Test
-    fun `resolveNamesForCycle basic`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNamesForCycle basic`() {
         val t1 = 1.toDuration(DurationUnit.DAYS)
         val cycle = listOf(
             CycleDescription(
@@ -104,8 +120,7 @@ internal class DataControllerTest {
         )
     }
 
-    @Test
-    fun `resolveNames basic`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames basic`() {
         val cNames = setOf(
             CompoundName(CompoundBase("testosterone"), "enanthate"),
         )
@@ -133,8 +148,7 @@ internal class DataControllerTest {
         )
     }
 
-    @Test
-    fun `resolveNames expand`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames expand`() {
         val auxData = Data(
             blends = mapOf(
                 BlendName("fred") to
@@ -155,8 +169,7 @@ internal class DataControllerTest {
         ).invokeSuspend { resolveNames(bNames = bNames, auxData = auxData) }
     }
 
-    @Test
-    fun `resolveNames f-missing`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames f-missing`() {
         val cNames = setOf(
             CompoundName("testosterone"),
         )
@@ -177,8 +190,7 @@ internal class DataControllerTest {
         ).invokeSuspend { resolveNames(fNames = fNames) }
     }
 
-    @Test
-    fun `resolveNames +auxData`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames +auxData`() {
         val auxData = Data(
             compounds = mapOf(
                 CompoundName(CompoundBase("hello"), "world") to
@@ -234,8 +246,7 @@ internal class DataControllerTest {
         )
     }
 
-    @Test
-    fun `resolveNames +auxData override`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames +auxData override`() {
         val auxData = Data(
             compounds = mapOf(
                 CompoundName(CompoundBase("testosterone"), "propionate") to
@@ -295,8 +306,7 @@ internal class DataControllerTest {
         )
     }
 
-    @Test
-    fun `resolveNames +xfrm`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames +xfrm`() {
         val fNames = setOf(
             FrequencyName("every day"),
         )
@@ -307,8 +317,7 @@ internal class DataControllerTest {
         assertSetsAreEqual(data.frequencies.keys, fNames + fNamesXfrm)
     }
 
-    @Test
-    fun `resolveNames +xfrm no-fail`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`resolveNames +xfrm no-fail`() {
         val fNames = setOf(
             FrequencyName("every day"),
         )
@@ -473,8 +482,7 @@ internal class DataControllerTest {
         assertEquals(1, source.bulkCalls)
     }
 
-    @Test
-    fun `validate compounds consistency`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`validate compounds consistency`() {
         val t = 1.toDuration(DurationUnit.DAYS)
         val c1 = mapOf(
             CompoundName(CompoundBase("anavar"), "ham") to
@@ -603,8 +611,7 @@ internal class DataControllerTest {
         )
     }
 
-    @Test
-    fun `putEntries f-ro`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`putEntries f-ro`() {
         assertThrows<UnsupportedOperationException> {
             putEntries(Data())
         }
@@ -681,8 +688,7 @@ internal class DataControllerTest {
         }
     }
 
-    @Test
-    fun `updateCompounds f-ro`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`updateCompounds f-ro`() {
         assertThrows<UnsupportedOperationException> {
             updateCompounds(emptyMap())
         }
@@ -752,8 +758,7 @@ internal class DataControllerTest {
         assertFalse(removeEntries(fNames = fNames))
     }
 
-    @Test
-    fun `removeEntries f-ro`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`removeEntries f-ro`() {
         assertThrows<UnsupportedOperationException> {
             removeEntries()
         }
@@ -783,8 +788,7 @@ internal class DataControllerTest {
         }
     }
 
-    @Test
-    fun `clearEntries f-ro`() = runTestWithTempController(RO_ALL) {
+    private suspend fun DataController.`clearEntries f-ro`() {
         assertThrows<UnsupportedOperationException> {
             assertFalse(clearEntries())
         }
