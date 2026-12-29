@@ -1,12 +1,10 @@
 package com.moshy.drugcalc.cmdclient.io
 
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
-import io.ktor.http.headersOf
+import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
-import kotlin.time.Duration
+import kotlin.time.*
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -242,6 +240,125 @@ internal class BulkRetryTest {
         val stop = result.stop
         assertTrue(stop is BulkPushStop.Failed)
         assertEquals("bad entry", (stop as BulkPushStop.Failed).error.message)
+    }
+
+    @Test
+    fun `fetchAllPages follows cursors and stops on a short final page`() = runTest {
+        val calls = mutableListOf<Pair<String?, Int?>>()
+        val result = fetchAllPages<String>(
+            BulkRetryPolicy(jitterMillis = 0),
+            pageSize = 2,
+        ) { after, limit ->
+            calls.add(after to limit)
+            when (after) {
+                null -> listOf("a", "b")
+                "b" -> listOf("c")
+                else -> fail("unexpected cursor $after")
+            }
+        }
+
+        assertEquals(listOf("a", "b", "c"), result.items)
+        assertNull(result.stop)
+        assertEquals(listOf(null to null, "b" to 2), calls)
+    }
+
+    @Test
+    fun `fetchAllPages shrinks page size from a smaller rate-limit capacity`() = runTest {
+        val calls = mutableListOf<Pair<String?, Int?>>()
+        val waits = mutableListOf<Duration>()
+        val firstCalls = mutableListOf<Int>()
+
+        val result = fetchAllPages<String>(
+            BulkRetryPolicy(jitterMillis = 0),
+            sleep = { waits.add(it) },
+            pageSize = 20,
+        ) { after, limit ->
+            calls.add(after to limit)
+            if (after == null && firstCalls.isEmpty()) {
+                firstCalls.add(1)
+                throw rateLimited(retryAfter = 1.seconds, limit = 2)
+            }
+            if (after == null) listOf("a", "b") else listOf("c")
+        }
+
+        assertEquals(listOf("a", "b", "c"), result.items)
+        assertNull(result.stop)
+        assertTrue(waits.isEmpty())
+        assertEquals(listOf(null to null, null to 2, "b" to 2), calls)
+    }
+
+    @Test
+    fun `fetchAllPages preserves pages after bounded rate limits`() = runTest {
+        val waits = mutableListOf<Duration>()
+        val policy = BulkRetryPolicy(
+            maxConsecutiveNoProgress = 2,
+            maxSingleWait = 30.seconds,
+            maxTotalWaitPerChunk = 60.seconds,
+            fallbackBackoff = listOf(1.seconds),
+            jitterMillis = 0,
+        )
+
+        val result = fetchAllPages<String>(
+            policy,
+            sleep = { waits.add(it) },
+            pageSize = 2,
+        ) { after, _ ->
+            if (after == null) listOf("a", "b")
+            else throw rateLimited(retryAfter = 1.seconds, limit = 2)
+        }
+
+        assertEquals(listOf("a", "b"), result.items)
+        assertEquals(listOf(1.seconds), waits)
+        val stop = result.stop.assertRateLimited()
+        assertTrue(stop.message.contains("2 consecutive"))
+    }
+
+    @Test
+    fun `fetchAllPages fails immediately for zero capacity and preserves pages`() = runTest {
+        val result = fetchAllPages<String>(
+            BulkRetryPolicy(jitterMillis = 0),
+            pageSize = 2,
+        ) { after, _ ->
+            if (after == null) listOf("a", "b")
+            else throw rateLimited(limit = 0)
+        }
+
+        assertEquals(listOf("a", "b"), result.items)
+        val stop = result.stop.assertRateLimited()
+        assertTrue(stop.message.contains("capacity is 0"))
+    }
+
+    @Test
+    fun `fetchAllPages preserves pages on non-rate failure`() = runTest {
+        val result = fetchAllPages<String>(
+            BulkRetryPolicy(jitterMillis = 0),
+            pageSize = 2,
+        ) { after, _ ->
+            if (after == null) listOf("a", "b")
+            else throw IllegalStateException("bad page")
+        }
+
+        assertEquals(listOf("a", "b"), result.items)
+        val stop = result.stop
+        assertTrue(stop is BulkPushStop.Failed)
+        assertEquals("bad page", (stop as BulkPushStop.Failed).error.message)
+    }
+
+    @Test
+    fun `fetchAllPages continues until an empty page when page size is unknown`() = runTest {
+        var call = 0
+        val result = fetchAllPages<String>(
+            BulkRetryPolicy(jitterMillis = 0),
+        ) { _, _ ->
+            when (call++) {
+                0 -> listOf("a", "b")
+                1 -> listOf("c", "d")
+                else -> emptyList()
+            }
+        }
+
+        assertEquals(listOf("a", "b", "c", "d"), result.items)
+        assertNull(result.stop)
     }
 
     @Test

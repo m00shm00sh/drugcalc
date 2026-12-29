@@ -5,16 +5,12 @@ import com.moshy.drugcalc.cmdclient.states.ForData
 import com.moshy.drugcalc.cmdclient.states.ForData.*
 import com.moshy.drugcalc.cmdclient.helpers.*
 import com.moshy.drugcalc.cmdclient.io.*
-import com.moshy.drugcalc.cmdclient.io.BulkPushStop
 import com.moshy.drugcalc.cmdclient.io.UrlStringSerializer.Companion.encode
-import com.moshy.drugcalc.cmdclient.io.pushMapWithRetry
-import com.moshy.drugcalc.cmdclient.io.runWithRateLimitRetry
-import com.moshy.drugcalc.common.toTruthy
+import com.moshy.drugcalc.common.*
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.ProxyMap
 import com.moshy.containers.*
 import com.moshy.drugcalc.cmdclient.io.data.*
-import com.moshy.drugcalc.common.PreferredIODispatcher
 import com.moshy.krepl.*
 import kotlinx.coroutines.withContext
 import kotlin.collections.plus
@@ -234,25 +230,32 @@ private fun ForData.handleDataListLocal(paginate: Paginator) = withRepl { repl, 
 }
 
 private fun ForData.handleDataListAll(paginate: Paginator) = withRepl { repl, (_, _, _, out) ->
-    buildList {
+    val stops = mutableListOf<BulkPushStop>()
+    val lines = buildList {
         when (currentSection) {
             is CurrentSection.Compounds -> {
-                val names =
-                    fetchCompoundBaseNames()
-                    .associateWith { fetchCompoundVariantNames(it) }
+                val baseResult = fetchCompoundBaseNamesResult()
+                baseResult.stop?.let(stops::add)
+                val names = baseResult.items.associateWith { base ->
+                    fetchCompoundVariantNamesResult(base).also { result ->
+                        result.stop?.let(stops::add)
+                    }.items
+                }
                 names.forEach { (k, v) ->
                     appendCompoundVariants(k, v)
                 }
             }
 
             is CurrentSection.Blends -> {
-                val names = fetchBlendNames()
-                appendLass(names)
+                val result = fetchBlendNamesResult()
+                result.stop?.let(stops::add)
+                appendLass(result.items.assertIsSortedSet())
             }
 
             is CurrentSection.Frequencies -> {
-                val names = fetchFrequencyNames()
-                appendLass(names)
+                val result = fetchFrequencyNamesResult()
+                result.stop?.let(stops::add)
+                appendLass(result.items.assertIsSortedSet())
             }
 
             is CurrentSection.CompoundsUpdater ->
@@ -262,8 +265,12 @@ private fun ForData.handleDataListAll(paginate: Paginator) = withRepl { repl, (_
                 appendData(newEntries)
             }
         }
-    }.let {
-        paginate(repl, out, it)
+    }
+    paginate(repl, out, lines)
+    val failed = stops.firstOrNull { it is BulkPushStop.Failed }
+    if (failed is BulkPushStop.Failed) throw failed.error
+    (stops.firstOrNull() as? BulkPushStop.RateLimited)?.let { stop ->
+        out.send("remote fetch partial (${stops.size} stopped): ${stop.describe()}".asLine())
     }
 }
 

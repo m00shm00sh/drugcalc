@@ -1,3 +1,5 @@
+import { isCancellationError } from './abort'
+
 export type BulkRetryPolicy = {
     maxConsecutiveNoProgress: number
     maxSingleWaitMs: number
@@ -33,6 +35,18 @@ export type BulkSendResult = {
 export type RetryableItem<T> = {
     index: number
     value: T
+}
+
+export type PaginatedFetchOptions = BulkRetryOptions & {
+    /** Requested limit for the first page; omit to use the server default. */
+    initialPageSize?: number | null
+    /** Assumed/requested page size used to detect the final page; inferred when omitted. */
+    pageSize?: number | null
+}
+
+export type PaginatedFetchResult<T> = {
+    items: T[]
+    stop: BulkRetryStop | null
 }
 
 type RateLimitErrorLike = {
@@ -209,6 +223,7 @@ export async function retryRateLimited<T>(
         try {
             return { value: await operation() }
         } catch (error) {
+            if (isCancellationError(error)) throw error
             const rate = asRateLimitError(error)
             if (rate === null) {
                 return {
@@ -221,5 +236,81 @@ export async function retryRateLimited<T>(
             const stop = await tracker.waitAfter(rate)
             if (stop !== null) return { stop }
         }
+    }
+}
+
+/**
+ * Fetches all pages from a cursor-paginated endpoint while preserving pages already collected
+ * when retries stop.
+ *
+ * `fetchPage` receives the last fetched item (or null for the first page) and the requested page
+ * size (or null for the server default). A 429 with a smaller capacity shrinks the page size and
+ * retries the same cursor without waiting; other 429s use the bounded bulk wait policy.
+ */
+export async function fetchAllPages<T>(
+    fetchPage: (after: T | null, limit: number | null) => Promise<readonly T[]>,
+    options: PaginatedFetchOptions = {},
+): Promise<PaginatedFetchResult<T>> {
+    const policy = options.policy ?? DEFAULT_BULK_RETRY_POLICY
+    const sleep = options.sleep ?? defaultSleep
+    const random = options.random ?? Math.random
+    const items: T[] = []
+    let cursor: T | null = null
+    let knownPageSize = options.pageSize ?? options.initialPageSize ?? null
+    let requestedLimit = options.initialPageSize ?? null
+    const tracker = new RetryTracker(policy, sleep, random)
+
+    while (true) {
+        let page: readonly T[]
+        try {
+            page = await fetchPage(cursor, requestedLimit)
+        } catch (error) {
+            if (isCancellationError(error)) throw error
+            const rate = asRateLimitError(error)
+            if (rate === null) {
+                return {
+                    items,
+                    stop: {
+                        kind: 'failed',
+                        message: error instanceof Error ? error.message : String(error),
+                    },
+                }
+            }
+
+            const limit = rate.limit ?? null
+            if (limit !== null && limit <= 0) {
+                return {
+                    items,
+                    stop: {
+                        kind: 'rateLimited',
+                        message: `rate-limit capacity is ${limit} slots`,
+                        retryAfterMs: rate.retryAfterMs ?? null,
+                    },
+                }
+            }
+            if (limit !== null && knownPageSize !== null && knownPageSize > limit) {
+                knownPageSize = Math.max(1, limit)
+                requestedLimit = knownPageSize
+                tracker.reset()
+                continue
+            }
+            if (limit !== null && requestedLimit !== null && requestedLimit > limit) {
+                requestedLimit = Math.max(1, limit)
+                knownPageSize = requestedLimit
+                tracker.reset()
+                continue
+            }
+            const stop = await tracker.waitAfter(rate)
+            if (stop !== null) return { items, stop }
+            continue
+        }
+
+        if (page.length === 0) return { items, stop: null }
+        items.push(...page)
+        if (knownPageSize === null) knownPageSize = page.length
+        if (page.length < knownPageSize) return { items, stop: null }
+        cursor = page[page.length - 1] as T
+        requestedLimit = knownPageSize
+        tracker.reset()
     }
 }

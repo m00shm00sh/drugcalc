@@ -197,14 +197,17 @@ return `400` before an item reservation is taken. Single-item reads cost one ite
 their cost receive `429` before data access and consume no slots.
 
 Rate-limit response headers report the failed bucket on `429`, or the most constrained bucket on
-success.
+success. `cmdClient` and `reactClient` fetch paginated lists through cursor pages using bounded
+`429` retry/shrink handling: successful pages are retained as partial results, and a failure reports
+the stopped progress instead of discarding already-fetched pages.
 
 Efficient large-scale bulk import is **not implemented** until an API-key system for bulk operations
 is in place; the normal admin JWT/client buckets are intentionally conservative for interactive
 edits. `cmdClient` implements chunked section pushes for pending data (frequencies, then compounds,
-then blends), chunked compound updates, and bounded retry/abort for bulk deletes; `reactClient`
-implements chunked editor saves from right to left and bounded retry/abort for per-item deletes,
-keeping unsucceeded items pending for a later retry.
+then blends), chunked compound updates, bounded retry/abort for bulk deletes, and paginated remote
+list reads that preserve partial pages on rate limits; `reactClient` implements chunked editor saves
+from right to left, bounded retry/abort for per-item deletes, and paginated cached remote list reads
+with the same rate-limit handling while keeping unsucceeded writes pending for a later retry.
 
 ## Pagination
 The list endpoints (`GET /api/data/compounds`, `/api/data/compounds/{compound}` for variants,
