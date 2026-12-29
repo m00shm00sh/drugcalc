@@ -179,6 +179,26 @@ to successful chunks from local pending state, keep failed chunks pending, and r
 after the bucket refills. Use `X-RateLimit-Limit` / `X-RateLimit-Remaining` and `Retry-After` to size
 and schedule chunks.
 
+### Itemized data read limits
+
+`GET /api/data/**` requests also consume item slots from dedicated per-client and shared token
+buckets in addition to the normal per-request buckets:
+
+- `http.limits.dataReadRateLimit` / `DATA_READ_RATE_LIMIT_NUM` / `DATA_READ_RATE_LIMIT_TIME`
+  (defaults: 10000 items per second per client).
+- `http.limits.globalDataReadRateLimit` / `GLOBAL_DATA_READ_RATE_LIMIT_NUM` /
+  `GLOBAL_DATA_READ_RATE_LIMIT_TIME` (defaults: 100000 items per second globally).
+
+Startup fails if either item limit is lower than `maxPageSize`. Paginated list requests reserve the
+effective `limit` before reading data and refund the unused difference after finding the returned
+item count, so the final short page costs only the items it returns. Invalid pagination requests
+return `400` before an item reservation is taken. Single-item reads cost one item, while
+`frequencies.w` and transformer lists cost their returned entry count. Requests that cannot reserve
+their cost receive `429` before data access and consume no slots.
+
+Rate-limit response headers report the failed bucket on `429`, or the most constrained bucket on
+success.
+
 Efficient large-scale bulk import is **not implemented** until an API-key system for bulk operations
 is in place; the normal admin JWT/client buckets are intentionally conservative for interactive
 edits. `cmdClient` implements chunked section pushes for pending data (frequencies, then compounds,
@@ -202,7 +222,9 @@ the previous page) and `limit` (page size; defaults to 20, clamped to the config
   attempts are logged and counted in the `drugcalc_pagination_nopage_unauthorized_total` metric tagged
   by `principal` (`anonymous` or `non_admin`). Admin bypasses are counted in
   `drugcalc_pagination_nopage_allowed_total`. `from` and `limit` are ignored when `nopage` is
-  active for an admin.
+  active for an admin. An admin `nopage` response still charges its full item cardinality against
+  the data-read buckets and may be rejected with `429` if the list exceeds the available budget;
+  use paginated requests when fetching collections larger than the configured item limit.
 
 ## Calculation limits
 `POST /api/calc` is unauthenticated, so calculation work is bounded before derived collections are

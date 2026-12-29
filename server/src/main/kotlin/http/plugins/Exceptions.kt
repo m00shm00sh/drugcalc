@@ -1,20 +1,16 @@
 package com.moshy.drugcalc.server.http.plugins
 
 import com.moshy.drugcalc.calc.calc.CalculationTimeoutException
-import com.moshy.drugcalc.common.lazyPrintable
-import com.moshy.drugcalc.common.logger
-import com.moshy.drugcalc.server.util.AccessException
-import com.moshy.drugcalc.server.util.AppConfig
+import com.moshy.drugcalc.common.*
+import com.moshy.drugcalc.server.util.*
 import io.ktor.http.*
 import io.ktor.serialization.JsonConvertException
 import io.ktor.server.application.*
-import io.ktor.server.plugins.BadRequestException
-import io.ktor.server.plugins.PayloadTooLargeException
+import io.ktor.server.plugins.*
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
-import java.util.Collections
-import java.util.IdentityHashMap
+import java.util.*
 
 /** install: [StatusPages] */
 internal fun Application.configureExceptions() {
@@ -85,6 +81,10 @@ internal fun Application.configureExceptions() {
                         text = exceptionResponseText(status, cause, flags, causes),
                         status = status,
                     )
+                }
+
+                is DataReadRateLimitExceeded -> {
+                    call.respond(HttpStatusCode.TooManyRequests)
                 }
 
                 else -> {

@@ -2,22 +2,16 @@ package com.moshy.drugcalc.server.http.routing
 
 import com.moshy.containers.assertIsSortedSet
 import com.moshy.drugcalc.types.dataentry.*
-import com.moshy.drugcalc.calc.datacontroller.DataController
+import com.moshy.drugcalc.calc.datacontroller.*
 import com.moshy.drugcalc.calc.datacontroller.DataController.Companion.DONT_EXPAND_BLEND_COMPOUNDS
-import com.moshy.drugcalc.server.http.plugins.BulkRateLimitService
-import com.moshy.drugcalc.server.http.plugins.authenticatedAsAdmin
-import com.moshy.drugcalc.server.http.plugins.consumeBulkRateLimit
-import com.moshy.drugcalc.common.logger
+import com.moshy.drugcalc.server.http.plugins.*
+import com.moshy.drugcalc.common.*
 import com.moshy.drugcalc.common.metrics.incrementCounter
 import com.moshy.drugcalc.server.http.JwtService
-import com.moshy.drugcalc.common.oneOf
 import com.moshy.ProxyMap
-import com.moshy.drugcalc.common.toTruthy
-import com.moshy.drugcalc.calc.calc.TRANSFORMER_FREQ_INFO
-import com.moshy.drugcalc.calc.calc.getTransformersInfo
+import com.moshy.drugcalc.calc.calc.*
 import com.moshy.drugcalc.server.http.routing.util.*
-import com.moshy.drugcalc.server.util.AccessException
-import com.moshy.drugcalc.server.util.AppConfig
+import com.moshy.drugcalc.server.util.*
 import com.moshy.drugcalc.types.calccommand.TransformerInfo
 import io.ktor.resources.*
 import io.ktor.server.application.ApplicationCall
@@ -54,6 +48,27 @@ private fun ApplicationCall.noPageEnabled(
         request.origin.remoteAddress,
     )
     return false
+}
+
+/**
+ * Fetches a paginated list while applying itemized read limits: normal pagination reserves the
+ * requested page size before reading, while an admin `nopage` request resolves first and charges
+ * the actual full-list cardinality (still subject to the same buckets).
+ */
+private suspend inline fun <T, R> ApplicationCall.fetchPaginatedList(
+    rateLimits: BulkRateLimitService,
+    pagination: PaginationSpecifier<T>?,
+    crossinline sizeOf: (R) -> Int,
+    crossinline fetch: suspend (PaginationSpecifier<T>?) -> R,
+): R {
+    if (pagination == null) {
+        val all = fetch(null)
+        consumeDataReadRateLimit(rateLimits, sizeOf(all))
+        return all
+    }
+    return withDataReadRateLimit(rateLimits, pagination.limit, costOf = sizeOf) {
+        fetch(pagination)
+    }
 }
 
 @Suppress("PropertyName")
@@ -192,7 +207,9 @@ internal fun Route.configureDataRoutes() {
                 limits.maxPageSize,
                 noPage,
             )
-            val names = dataController.getCompoundNames(pagination)
+            val names = call.fetchPaginatedList(rateLimits, pagination, sizeOf = { it.size }) {
+                dataController.getCompoundNames(it)
+            }
             names.list
         }
     }
@@ -228,7 +245,9 @@ internal fun Route.configureDataRoutes() {
                 limits.maxPageSize,
                 noPage,
             )
-            val names = dataController.getVariantsForCompound(params.compound, pagination)
+            val names = call.fetchPaginatedList(rateLimits, pagination, sizeOf = { it.size }) {
+                dataController.getVariantsForCompound(params.compound, it)
+            }
             names.list
         }
     }
@@ -254,11 +273,13 @@ internal fun Route.configureDataRoutes() {
         }
     }
     get<DataRoute.Compounds.Name.Variant, CompoundInfo> { params ->
-        val cn = CompoundName(params.parent.compound, params.variant)
-        val data = remapResolutionFailure { dataController.resolveNames(cNames = oneOf(cn)) }
-        val info = data.compounds
-        check(info.size == 1)
-        info.values.first()
+        call.withDataReadRateLimit(rateLimits, 1, { 1 }) {
+            val cn = CompoundName(params.parent.compound, params.variant)
+            val data = remapResolutionFailure { dataController.resolveNames(cNames = oneOf(cn)) }
+            val info = data.compounds
+            check(info.size == 1)
+            info.values.first()
+        }
     }
     authenticatedAsAdmin {
         put<DataRoute.Compounds.Name.Variant, CompoundInfo, Unit> { params, info ->
@@ -290,7 +311,9 @@ internal fun Route.configureDataRoutes() {
                 limits.maxPageSize,
                 noPage,
             )
-            val names = dataController.getBlendNames(pagination)
+            val names = call.fetchPaginatedList(rateLimits, pagination, sizeOf = { it.size }) {
+                dataController.getBlendNames(it)
+            }
             names.list
         }
     }
@@ -311,15 +334,17 @@ internal fun Route.configureDataRoutes() {
         }
     }
     get<DataRoute.Blends.Name, BlendValue> { params ->
-        val data = remapResolutionFailure {
-            dataController.resolveNames(
-                cNames = DONT_EXPAND_BLEND_COMPOUNDS,
-                bNames = listOf(params.blend).assertIsSortedSet()
-            )
+        call.withDataReadRateLimit(rateLimits, 1, { 1 }) {
+            val data = remapResolutionFailure {
+                dataController.resolveNames(
+                    cNames = DONT_EXPAND_BLEND_COMPOUNDS,
+                    bNames = listOf(params.blend).assertIsSortedSet()
+                )
+            }
+            val info = data.blends
+            check(info.size == 1)
+            info.values.first()
         }
-        val info = data.blends
-        check(info.size == 1)
-        info.values.first()
     }
     authenticatedAsAdmin {
         put<DataRoute.Blends.Name, BlendValue, Unit> { params, vals ->
@@ -342,7 +367,9 @@ internal fun Route.configureDataRoutes() {
                 limits.maxPageSize,
                 noPage,
             )
-            val names = dataController.getFrequencyNames(pagination)
+            val names = call.fetchPaginatedList(rateLimits, pagination, sizeOf = { it.size }) {
+                dataController.getFrequencyNames(it)
+            }
             names.list
         }
     }
@@ -363,12 +390,14 @@ internal fun Route.configureDataRoutes() {
         }
     }
     get<DataRoute.Frequencies.Name, FrequencyValue> { params ->
-        val data = remapResolutionFailure {
-            dataController.resolveNames(fNames = oneOf(params.frequency))
+        call.withDataReadRateLimit(rateLimits, 1, { 1 }) {
+            val data = remapResolutionFailure {
+                dataController.resolveNames(fNames = oneOf(params.frequency))
+            }
+            val info = data.frequencies
+            check(info.size == 1)
+            info.values.first()
         }
-        val info = data.frequencies
-        check(info.size == 1)
-        info.values.first()
     }
     authenticatedAsAdmin {
         put<DataRoute.Frequencies.Name, FrequencyValue, Unit> { params, vals ->
@@ -384,28 +413,37 @@ internal fun Route.configureDataRoutes() {
     }
     get<DataRoute.FrequenciesWithWeights, Map<FrequencyName, Duration>> { _ ->
         // no pagination because we're not sorting by name
-        dataController.resolveNames(fNames = dataController.getFrequencyNames())
-            .frequencies
-            .asSequence()
-            .map { (k, v) -> k to v.totalTime }
-            .sortedBy { (_, v) -> v }
-            .toMap()
+        val names = dataController.getFrequencyNames()
+        call.withDataReadRateLimit(rateLimits, names.size, Map<FrequencyName, Duration>::size) {
+            dataController.resolveNames(fNames = names)
+                .frequencies
+                .asSequence()
+                .map { (k, v) -> k to v.totalTime }
+                .sortedBy { (_, v) -> v }
+                .toMap()
+        }
     }
     get<DataRoute.Transformers.Names, List<String>> { _ ->
-        getTransformersInfo().keys.toMutableList().apply { sort() }
+        val names = getTransformersInfo().keys.toMutableList().apply { sort() }
+        call.withDataReadRateLimit(rateLimits, names.size, List<String>::size) { names }
     }
     get<DataRoute.Transformers.Names.Name, TransformerInfo> { params ->
-        val t = params.transformer
-        getTransformersInfo()[t]
-            ?: throwMissing("transformer name", t)()
+        call.withDataReadRateLimit(rateLimits, 1, { 1 }) {
+            val t = params.transformer
+            getTransformersInfo()[t]
+                ?: throwMissing("transformer name", t)()
+        }
     }
     get<DataRoute.Transformers.Frequencies, List<FrequencyName>> { _ ->
-        TRANSFORMER_FREQ_INFO.keys.toMutableList().apply { sort() }
+        val names = TRANSFORMER_FREQ_INFO.keys.toMutableList().apply { sort() }
+        call.withDataReadRateLimit(rateLimits, names.size, List<FrequencyName>::size) { names }
     }
     get<DataRoute.Transformers.Frequencies.Name, String> { param ->
-        val t = param.transformerFreq
-        TRANSFORMER_FREQ_INFO[t]
-            ?: throwMissing("transformer frequency", t.value)()
+        call.withDataReadRateLimit(rateLimits, 1, { 1 }) {
+            val t = param.transformerFreq
+            TRANSFORMER_FREQ_INFO[t]
+                ?: throwMissing("transformer frequency", t.value)()
+        }
     }
 }
 

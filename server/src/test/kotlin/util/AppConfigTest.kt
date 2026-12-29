@@ -1,17 +1,33 @@
 package com.moshy.drugcalc.server.util
 
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 internal class AppConfigTest {
 
     @Test
-    fun `application config loads both rate limits`() {
+    fun `application config loads all rate limits`() {
         val limits = AppConfig.config(emptyArray()).http.limits
         assertTrue(limits.globalRateLimit.num > 0)
         assertTrue(limits.clientRateLimit.num > 0)
+        assertTrue(limits.dataReadRateLimit.num >= limits.maxPageSize)
+        assertTrue(limits.globalDataReadRateLimit.num >= limits.maxPageSize)
+    }
+
+    @Test
+    fun `application config supports data read rate limit overrides`() {
+        val limits = AppConfig.config(
+            arrayOf(
+                "-Dhttp.limits.dataReadRateLimit.num=1500",
+                "-Dhttp.limits.dataReadRateLimit.time=2s",
+                "-Dhttp.limits.globalDataReadRateLimit.num=20000",
+                "-Dhttp.limits.globalDataReadRateLimit.time=3s",
+            )
+        ).http.limits
+        assertEquals(1500, limits.dataReadRateLimit.num)
+        assertEquals(2, limits.dataReadRateLimit.time.inWholeSeconds)
+        assertEquals(20000, limits.globalDataReadRateLimit.num)
+        assertEquals(3, limits.globalDataReadRateLimit.time.inWholeSeconds)
     }
 
     @Test

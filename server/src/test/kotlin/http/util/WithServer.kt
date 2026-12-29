@@ -78,6 +78,8 @@ internal fun defaultTestLimits() = AppConfig.Http.Limits(
     globalRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
     clientRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
     loginRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
+    dataReadRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
+    globalDataReadRateLimit = AppConfig.Http.Limits.RateLimit(Int.MAX_VALUE, 1.hours),
 )
 
 private val UNUSED_DB_CONFIG = DBConfig("", "")

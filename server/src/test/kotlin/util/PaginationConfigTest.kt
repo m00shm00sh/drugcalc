@@ -1,7 +1,7 @@
 package com.moshy.drugcalc.server.util
 
 import com.moshy.drugcalc.calc.datacontroller.PaginationSpecifier
-import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
@@ -17,6 +17,30 @@ internal class PaginationConfigTest {
         assertEquals(
             PaginationSpecifier.MAX_LIMIT,
             AppConfig.Http.Limits(maxPageSize = PaginationSpecifier.MAX_LIMIT).maxPageSize,
+        )
+    }
+
+    @Test
+    fun `data read limits must cover maxPageSize`() {
+        assertThrows<IllegalArgumentException> {
+            AppConfig.Http.Limits(
+                maxPageSize = 10,
+                dataReadRateLimit = AppConfig.Http.Limits.RateLimit(9),
+            )
+        }
+        assertThrows<IllegalArgumentException> {
+            AppConfig.Http.Limits(
+                maxPageSize = 10,
+                globalDataReadRateLimit = AppConfig.Http.Limits.RateLimit(9),
+            )
+        }
+        assertEquals(
+            10,
+            AppConfig.Http.Limits(
+                maxPageSize = 10,
+                dataReadRateLimit = AppConfig.Http.Limits.RateLimit(10),
+                globalDataReadRateLimit = AppConfig.Http.Limits.RateLimit(10),
+            ).dataReadRateLimit.num,
         )
     }
 

@@ -2,8 +2,7 @@ package com.moshy.drugcalc.server.util
 
 import com.moshy.drugcalc.calc.calc.Evaluator
 import com.moshy.drugcalc.types.datasource.DBConfig
-import com.moshy.drugcalc.calc.datacontroller.DataController
-import com.moshy.drugcalc.calc.datacontroller.PaginationSpecifier
+import com.moshy.drugcalc.calc.datacontroller.*
 import com.sksamuel.hoplite.*
 import kotlin.time.*
 
@@ -36,6 +35,10 @@ internal object AppConfig {
             val globalRateLimit: RateLimit = RateLimit(num = 1000),
             // applied per client; keeps one client from starving the rest
             val clientRateLimit: RateLimit = RateLimit(num = 10),
+            // itemized per-client limit for GET /api/data/** responses
+            val dataReadRateLimit: RateLimit = RateLimit(num = PaginationSpecifier.MAX_LIMIT),
+            // shared itemized limit across all clients reading data
+            val globalDataReadRateLimit: RateLimit = RateLimit(num = 100_000),
             // effective upper bound for paginated list responses
             val maxPageSize: Int = PaginationSpecifier.DEFAULT_MAX_LIMIT,
             // dedicated per-client limit for the login endpoint
@@ -45,6 +48,12 @@ internal object AppConfig {
                 require(maxPageSize > 0) { "maxPageSize must be positive" }
                 require(maxPageSize <= PaginationSpecifier.MAX_LIMIT) {
                     "maxPageSize must be at most ${PaginationSpecifier.MAX_LIMIT}"
+                }
+                require(dataReadRateLimit.num >= maxPageSize) {
+                    "dataReadRateLimit must be at least maxPageSize"
+                }
+                require(globalDataReadRateLimit.num >= maxPageSize) {
+                    "globalDataReadRateLimit must be at least maxPageSize"
                 }
             }
             data class RateLimit(
