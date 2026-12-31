@@ -5,15 +5,7 @@ import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO_ALL
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.Companion.RO as DC_RO
 import com.moshy.drugcalc.calctest.DataControllerTestSupport.RoFlag
 import com.moshy.ProxyMap
-import com.moshy.drugcalc.server.http.util.Method
-import com.moshy.drugcalc.server.http.util.defaultJwtConfig
-import com.moshy.drugcalc.server.http.util.defaultTestLimits
-import com.moshy.drugcalc.server.http.util.loginAdmin
-import com.moshy.drugcalc.server.http.util.patchJson
-import com.moshy.drugcalc.server.http.util.postJson
-import com.moshy.drugcalc.server.http.util.testEndpoint
-import com.moshy.drugcalc.server.http.util.testingUserService
-import com.moshy.drugcalc.server.http.util.withServer
+import com.moshy.drugcalc.server.http.util.*
 import com.moshy.drugcalc.server.util.AppConfig
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.drugcalc.types.login.UserRequest
@@ -379,6 +371,120 @@ internal class LimitsTest {
         // the bulk POST consumed all three remaining global slots
         get("/api/data/frequencies").apply {
             assertEquals(HttpStatusCode.TooManyRequests, status)
+        }
+    }
+
+
+    @Test
+    fun testDataReadPaginationConsumesReturnedItems() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            maxPageSize = 2,
+            dataReadRateLimit = rateLimit(10),
+            globalDataReadRateLimit = rateLimit(10),
+        ),
+    ) {
+        val expected = DataControllerTestSupport.expectedCompoundNames
+        val from = expected.elementAt(expected.size - 2).value
+        get("/api/data/compounds?from=$from&limit=2").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("10", headers["X-RateLimit-Limit"])
+            assertEquals("9", remainingTokens(headers))
+        }
+    }
+
+    @Test
+    fun testDataReadPaginationReservationRejectsBeforeReadingAndRefundsBase() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            maxPageSize = 2,
+            clientRateLimit = rateLimit(3),
+            dataReadRateLimit = rateLimit(2),
+            globalDataReadRateLimit = rateLimit(2),
+        ),
+    ) {
+        assertEquals(HttpStatusCode.OK, get("/api/data/compounds?limit=1").status)
+        get("/api/data/compounds?limit=2").apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+            assertEquals("2", headers["X-RateLimit-Limit"])
+            assertEquals("0", remainingTokens(headers))
+            assertNotNull(headers[HttpHeaders.RetryAfter])
+        }
+        assertEquals(HttpStatusCode.OK, get("/api/data/compounds?limit=1").status)
+        assertEquals(HttpStatusCode.TooManyRequests, get("/api/data/compounds").status)
+    }
+
+    @Test
+    fun testDataReadGlobalLimitAndNonPaginatedCounts() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            maxPageSize = 2,
+            dataReadRateLimit = rateLimit(100),
+            globalDataReadRateLimit = rateLimit(2),
+        ),
+    ) {
+        get("/api/data/frequencies.w").apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+            assertEquals("2", headers["X-RateLimit-Limit"])
+            assertNotNull(headers[HttpHeaders.RetryAfter])
+        }
+        get("/api/data/compounds?limit=1").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("2", headers["X-RateLimit-Limit"])
+            assertEquals("1", remainingTokens(headers))
+        }
+        get("/api/data/compounds/anavar/-").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("0", remainingTokens(headers))
+        }
+        assertEquals(HttpStatusCode.TooManyRequests, get("/api/data/compounds/anavar/-").status)
+    }
+
+    @Test
+    fun testDataReadNotFoundRefundsReservation() = withServer(
+        RO_ALL,
+        limits = defaultTestLimits().copy(
+            maxPageSize = 1,
+            clientRateLimit = rateLimit(10),
+            dataReadRateLimit = rateLimit(1),
+            globalDataReadRateLimit = rateLimit(1),
+        ),
+    ) {
+        assertEquals(
+            HttpStatusCode.NotFound,
+            get("/api/data/compounds/anavar/missing").status,
+        )
+        assertEquals(
+            HttpStatusCode.OK,
+            get("/api/data/compounds/anavar/-").status,
+        )
+    }
+
+    @Test
+    fun testDataReadAdminNopageChargesFullCollection() = withServer(
+        RO_ALL,
+        limitsUsers,
+        limitsJwtConfig,
+        limits = defaultTestLimits().copy(
+            maxPageSize = 2,
+            clientRateLimit = rateLimit(100),
+            dataReadRateLimit = rateLimit(3),
+            globalDataReadRateLimit = rateLimit(3),
+        ),
+    ) {
+        val adminJwt = loginAdmin(limitsUsers)
+        // non-admin nopage is ignored and costs only the returned page
+        get("/api/data/compounds?nopage=true").apply {
+            assertEquals(HttpStatusCode.OK, status)
+            assertEquals("1", remainingTokens(headers))
+        }
+        // admin nopage costs the full list, which exceeds the bucket capacity
+        get("/api/data/compounds?nopage=true") {
+            bearerAuth(adminJwt)
+        }.apply {
+            assertEquals(HttpStatusCode.TooManyRequests, status)
+            assertEquals("3", headers["X-RateLimit-Limit"])
+            assertNotNull(headers[HttpHeaders.RetryAfter])
         }
     }
 

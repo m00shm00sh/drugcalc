@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import {
     type BulkRetryPolicy,
     DEFAULT_BULK_RETRY_POLICY,
+    fetchAllPages,
     formatBulkStop,
     retryRateLimited,
     sendChunksRightToLeft,
@@ -236,6 +237,135 @@ describe('sendChunksRightToLeft', () => {
         expect(result.applied).toBe(2)
         expect(result.remaining).toBe(1)
         expect(result.stop).toEqual({ kind: 'failed', message: 'bad entry' })
+    })
+})
+
+
+describe('fetchAllPages', () => {
+    it('follows cursors and stops on a short final page', async () => {
+        const calls: Array<[string | null, number | null]> = []
+        const result = await fetchAllPages<string>(
+            async (after, limit) => {
+                calls.push([after, limit])
+                if (after === null) return ['a', 'b']
+                if (after === 'b') return ['c']
+                return fail(`unexpected cursor ${after}`)
+            },
+            { pageSize: 2, policy: policy(), sleep: async () => {}, random: () => 0 },
+        )
+
+        expect(result).toEqual({ items: ['a', 'b', 'c'], stop: null })
+        expect(calls).toEqual([
+            [null, null],
+            ['b', 2],
+        ])
+    })
+
+    it('shrinks page size from a smaller rate-limit capacity without waiting', async () => {
+        const calls: Array<[string | null, number | null]> = []
+        const sleeps: number[] = []
+        let first = true
+
+        const result = await fetchAllPages<string>(
+            async (after, limit) => {
+                calls.push([after, limit])
+                if (after === null && first) {
+                    first = false
+                    throw rateError({ limit: 2, retryAfterMs: 1000 })
+                }
+                if (after === null) return ['a', 'b']
+                return ['c']
+            },
+            {
+                pageSize: 20,
+                policy: policy(),
+                sleep: async (ms) => {
+                    sleeps.push(ms)
+                },
+                random: () => 0,
+            },
+        )
+
+        expect(result).toEqual({ items: ['a', 'b', 'c'], stop: null })
+        expect(calls).toEqual([
+            [null, null],
+            [null, 2],
+            ['b', 2],
+        ])
+        expect(sleeps).toEqual([])
+    })
+
+    it('preserves partial pages after bounded rate limits', async () => {
+        const sleeps: number[] = []
+        const result = await fetchAllPages<string>(
+            async (after) => {
+                if (after === null) return ['a', 'b']
+                throw rateError({ limit: 2, retryAfterMs: 1000 })
+            },
+            {
+                pageSize: 2,
+                policy: policy({ maxConsecutiveNoProgress: 2 }),
+                sleep: async (ms) => {
+                    sleeps.push(ms)
+                },
+                random: () => 0,
+            },
+        )
+
+        expect(result.items).toEqual(['a', 'b'])
+        expect(result.stop?.kind).toBe('rateLimited')
+        expect(sleeps).toEqual([1000])
+    })
+
+    it('preserves partial pages on non-rate failure', async () => {
+        const result = await fetchAllPages<string>(
+            async (after) => {
+                if (after === null) return ['a', 'b']
+                throw Error('bad page')
+            },
+            { pageSize: 2, policy: policy(), sleep: async () => {}, random: () => 0 },
+        )
+
+        expect(result).toEqual({
+            items: ['a', 'b'],
+            stop: { kind: 'failed', message: 'bad page' },
+        })
+    })
+
+    it('preserves partial pages on zero capacity', async () => {
+        const result = await fetchAllPages<string>(
+            async (after) => {
+                if (after === null) return ['a', 'b']
+                throw rateError({ limit: 0 })
+            },
+            { pageSize: 2, policy: policy(), sleep: async () => {}, random: () => 0 },
+        )
+
+        expect(result.items).toEqual(['a', 'b'])
+        expect(result.stop?.kind).toBe('rateLimited')
+        expect(result.stop?.message).toContain('capacity is 0')
+    })
+
+    it('continues until an empty page when page size is unknown', async () => {
+        let call = 0
+        const result = await fetchAllPages<string>(
+            async () => {
+                if (call++ === 0) return ['a', 'b']
+                if (call === 2) return ['c', 'd']
+                return []
+            },
+            { policy: policy(), sleep: async () => {}, random: () => 0 },
+        )
+
+        expect(result).toEqual({ items: ['a', 'b', 'c', 'd'], stop: null })
+    })
+
+    it('propagates cancellation instead of converting it to a stop', async () => {
+        await expect(
+            fetchAllPages<string>(async () => {
+                throw new DOMException('aborted', 'AbortError')
+            }),
+        ).rejects.toMatchObject({ name: 'AbortError' })
     })
 })
 

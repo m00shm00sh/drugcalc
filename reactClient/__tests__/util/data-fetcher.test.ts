@@ -84,6 +84,43 @@ describe('cachedRemoteCompounds', () => {
     })
 })
 
+describe('cachedRemoteCompounds pagination', () => {
+    it('follows from cursors when a page is full', async () => {
+        cachedRemoteCompounds.invalidateAll()
+        const firstPage = Array.from({ length: 20 }, (_, i) => `c${i}`)
+        fetchMock.mockOnce(JSON.stringify(firstPage))
+        fetchMock.mockOnce(JSON.stringify(['z']))
+
+        await expect(cachedRemoteCompounds()).resolves.toEqual([...firstPage, 'z'])
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/data/compounds')
+        expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/data/compounds?from=c19&limit=20')
+    })
+
+    it('shrinks page size from a smaller rate-limit capacity and retries the cursor', async () => {
+        cachedRemoteCompounds.invalidateAll()
+        fetchMock.mockOnce(
+            async () =>
+                ({
+                    status: 429,
+                    headers: new Headers({
+                        'Retry-After': '3',
+                        'X-RateLimit-Limit': '2',
+                        'X-RateLimit-Remaining': '0',
+                    }),
+                }) as any,
+        )
+        fetchMock.mockOnce(JSON.stringify(['a', 'b']))
+        fetchMock.mockOnce(JSON.stringify(['c']))
+
+        await expect(cachedRemoteCompounds()).resolves.toEqual(['a', 'b', 'c'])
+        expect(fetchMock).toHaveBeenCalledTimes(3)
+        expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/data/compounds')
+        expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/data/compounds?limit=2')
+        expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/data/compounds?from=b&limit=2')
+    })
+})
+
 describe('fetchCompounds', () => {
     it('should merge compound names', () =>
         checkCacheableFetch(cachedRemoteCompounds, () => fetchCompounds({'b':[], 'c':[]}), ['a', 'b'], ['a', 'b', 'c'])

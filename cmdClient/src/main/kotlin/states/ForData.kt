@@ -3,13 +3,10 @@ package com.moshy.drugcalc.cmdclient.states
 import com.moshy.drugcalc.cmdclient.AppState
 import com.moshy.drugcalc.cmdclient.io.*
 import com.moshy.drugcalc.cmdclient.io.UrlStringSerializer.Companion.encode
-import com.moshy.drugcalc.cmdclient.io.doRequest
 import com.moshy.drugcalc.common.*
 import com.moshy.drugcalc.types.dataentry.*
 import com.moshy.ProxyMap
-import com.moshy.containers.ListAsSortedSet
-import com.moshy.containers.assertIsSortedSet
-import com.moshy.containers.buildCopy
+import com.moshy.containers.*
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.*
@@ -65,55 +62,73 @@ internal class ForData(initialData: Data = Data()) {
 
     }
 
-    suspend fun fetchCompoundBaseNames() =
-        checkNotNull(app?.get()).fetchSortedList<CompoundBase>("/api/data/compounds").run {
-            buildCopy {
-                val local = newEntries.compounds.keys
-                val toAdd = local.map { it.compound }
-                addAll(toAdd)
-                (currentSection as? CurrentSection.Compounds)?.let { edit ->
-                    addAll(edit.editPage.keys.map { it.compound })
-                }
+    suspend fun fetchCompoundBaseNamesResult(): BulkFetchResult<CompoundBase> {
+        val remote = checkNotNull(app?.get()).fetchPaginatedSortedList<CompoundBase>(
+            "/api/data/compounds",
+        ) { it.value }
+        val local = buildList {
+            addAll(newEntries.compounds.keys.map { it.compound })
+            (currentSection as? CurrentSection.Compounds)?.let { edit ->
+                addAll(edit.editPage.keys.map { it.compound })
             }
         }
+        return remote.mergeWith(local)
+    }
 
-    suspend fun fetchCompoundVariantNames(cb: CompoundBase) =
-        checkNotNull(app?.get()).fetchSortedList<String>("/api/data/compounds/${cb.value.encode()}").run {
-                buildCopy {
-                    val local = newEntries.compounds.keys
-                    val toAdd = local.asSequence()
-                        .filter { it.compound == cb }
-                        .map { it.variant }
-                    addAll(toAdd)
-                    (currentSection as? CurrentSection.Compounds)?.let { edit ->
-                        edit.editPage.keys.asSequence()
-                            .filter { it.compound == cb }
-                            .map { it.variant }
-                            .let(::addAll)
-                    }
-                }
-            }
+    suspend fun fetchCompoundBaseNames(): ListAsSortedSet<CompoundBase> =
+        fetchCompoundBaseNamesResult().items.assertIsSortedSet()
 
-    suspend fun fetchBlendNames() =
-        checkNotNull(app?.get()).fetchSortedList<BlendName>("/api/data/blends").run {
-            buildCopy {
-                val local = newEntries.blends.keys
-                addAll(local)
-                (currentSection as? CurrentSection.Blends)?.let { edit ->
-                    addAll(edit.editPage.keys)
-                }
+    suspend fun fetchCompoundVariantNamesResult(cb: CompoundBase): BulkFetchResult<String> {
+        val remote = checkNotNull(app?.get()).fetchPaginatedSortedList<String>(
+            "/api/data/compounds/${cb.value.encode()}",
+        ) { it }
+        val local = buildList {
+            addAll(newEntries.compounds.keys
+                .filter { it.compound == cb }
+                .map { it.variant })
+            (currentSection as? CurrentSection.Compounds)?.let { edit ->
+                addAll(edit.editPage.keys
+                    .filter { it.compound == cb }
+                    .map { it.variant })
             }
         }
+        return remote.mergeWith(local)
+    }
 
-    suspend fun fetchFrequencyNames() =
-        checkNotNull(app?.get()).fetchSortedList<FrequencyName>("/api/data/frequencies").run {
-            buildCopy {
-                addAll(newEntries.frequencies.keys)
-                (currentSection as? CurrentSection.Frequencies)?.let { edit ->
-                    addAll(edit.editPage.keys)
-                }
+    suspend fun fetchCompoundVariantNames(cb: CompoundBase): ListAsSortedSet<String> =
+        fetchCompoundVariantNamesResult(cb).items.assertIsSortedSet()
+
+    suspend fun fetchBlendNamesResult(): BulkFetchResult<BlendName> {
+        val remote = checkNotNull(app?.get()).fetchPaginatedSortedList<BlendName>(
+            "/api/data/blends",
+        ) { it.value }
+        val local = buildList {
+            addAll(newEntries.blends.keys)
+            (currentSection as? CurrentSection.Blends)?.let { edit ->
+                addAll(edit.editPage.keys)
             }
         }
+        return remote.mergeWith(local)
+    }
+
+    suspend fun fetchBlendNames(): ListAsSortedSet<BlendName> =
+        fetchBlendNamesResult().items.assertIsSortedSet()
+
+    suspend fun fetchFrequencyNamesResult(): BulkFetchResult<FrequencyName> {
+        val remote = checkNotNull(app?.get()).fetchPaginatedSortedList<FrequencyName>(
+            "/api/data/frequencies",
+        ) { it.value }
+        val local = buildList {
+            addAll(newEntries.frequencies.keys)
+            (currentSection as? CurrentSection.Frequencies)?.let { edit ->
+                addAll(edit.editPage.keys)
+            }
+        }
+        return remote.mergeWith(local)
+    }
+
+    suspend fun fetchFrequencyNames(): ListAsSortedSet<FrequencyName> =
+        fetchFrequencyNamesResult().items.assertIsSortedSet()
 
     suspend fun fetchCompoundValue(cn: CompoundName): CompoundInfo {
         newEntries.compounds[cn]?.let { return it }
@@ -157,8 +172,33 @@ internal fun <R> Data.mapAll(block: (Map<out Comparable<*>, Any>) -> R): List<R>
         add(block(frequencies))
     }
 
-private suspend inline fun <reified T: Comparable<T>> AppState.fetchSortedList(endpoint: String): ListAsSortedSet<T> =
-    doRequest<List<T>>(NetRequestMethod.Get, endpoint).assertIsSortedSet()
+private fun paginatedUrl(endpoint: String, from: String?, limit: Int?): String {
+    val params = buildList {
+        from?.let { add("from=${it.encode()}") }
+        limit?.let { add("limit=$limit") }
+    }
+    if (params.isEmpty()) return endpoint
+    return "$endpoint?${params.joinToString("&")}"
+}
+
+private suspend inline fun <reified T : Comparable<T>> AppState.fetchPaginatedSortedList(
+    endpoint: String,
+    crossinline encodeCursor: (T) -> String,
+): BulkFetchResult<T> {
+    val result = fetchAllPages<T>(pageSize = 20) { after, limit ->
+        val url = paginatedUrl(endpoint, after?.let(encodeCursor), limit)
+        doRequest<List<T>>(NetRequestMethod.Get, url).assertIsSortedSet().list
+    }
+    return result
+}
+
+private fun <T : Comparable<T>> BulkFetchResult<T>.mergeWith(local: Collection<T>): BulkFetchResult<T> {
+    val merged = buildList {
+        addAll(items)
+        addAll(local)
+    }.distinct().sorted()
+    return BulkFetchResult(merged, stop)
+}
 
 private fun produceCompoundName(tokens: List<String>): CompoundName {
     val base = tokens.getOrNull(0)?.let(::CompoundBase)

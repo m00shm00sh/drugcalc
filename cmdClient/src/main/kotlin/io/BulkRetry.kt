@@ -1,9 +1,8 @@
 package com.moshy.drugcalc.cmdclient.io
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
 import kotlin.random.Random
-import kotlin.time.Duration
+import kotlin.time.*
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -49,6 +48,11 @@ internal sealed interface BulkPushStop {
 internal data class BulkPushResult<K, V>(
     val applied: Int,
     val remaining: Map<K, V>,
+    val stop: BulkPushStop? = null,
+)
+
+internal data class BulkFetchResult<T>(
+    val items: List<T>,
     val stop: BulkPushStop? = null,
 )
 
@@ -119,6 +123,72 @@ internal class RateLimitRetryTracker(
         reason: String,
         error: RateLimitedException,
     ) = BulkPushStop.RateLimited(reason, error.retryAfter)
+}
+
+
+/**
+ * Fetches all pages from a cursor-paginated endpoint while preserving pages already collected
+ * when retries stop.
+ *
+ * [fetchPage] receives the last successfully fetched item (or null for the first page) and the
+ * requested page size (or null to use the server default). When [pageSize] is supplied, the first
+ * request still omits the limit so the server applies its configured default, then later requests
+ * use that page size. A 429 with a smaller capacity shrinks the page size and retries the same
+ * cursor without waiting; other 429s share the bounded wait policy used by bulk writes.
+ */
+internal suspend fun <T> fetchAllPages(
+    policy: BulkRetryPolicy = BulkRetryPolicy.DEFAULT,
+    sleep: (suspend (Duration) -> Unit)? = null,
+    pageSize: Int? = null,
+    fetchPage: suspend (after: T?, limit: Int?) -> List<T>,
+): BulkFetchResult<T> {
+    val items = ArrayList<T>()
+    var cursor: T? = null
+    var knownPageSize = pageSize?.takeIf { it > 0 }
+    var requestedLimit: Int? = null
+    val tracker = RateLimitRetryTracker(policy, sleep)
+
+    while (true) {
+        val page = try {
+            fetchPage(cursor, requestedLimit)
+        } catch (e: RateLimitedException) {
+            val limit = e.limit
+            if (limit != null && limit <= 0) {
+                return BulkFetchResult(
+                    items,
+                    BulkPushStop.RateLimited("rate-limit capacity is $limit slots", e.retryAfter),
+                )
+            }
+            if (limit != null && knownPageSize != null && knownPageSize > limit) {
+                knownPageSize = maxOf(1, limit)
+                requestedLimit = knownPageSize
+                tracker.reset()
+                continue
+            }
+            if (limit != null && requestedLimit != null && requestedLimit > limit) {
+                requestedLimit = maxOf(1, limit)
+                knownPageSize = requestedLimit
+                tracker.reset()
+                continue
+            }
+            tracker.waitAfter(e)?.let { stop ->
+                return BulkFetchResult(items, stop)
+            }
+            continue
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return BulkFetchResult(items, BulkPushStop.Failed(e))
+        }
+
+        if (page.isEmpty()) return BulkFetchResult(items)
+        items.addAll(page)
+        if (knownPageSize == null) knownPageSize = page.size
+        if (page.size < knownPageSize) return BulkFetchResult(items)
+        cursor = page.last()
+        requestedLimit = knownPageSize
+        tracker.reset()
+    }
 }
 
 /**

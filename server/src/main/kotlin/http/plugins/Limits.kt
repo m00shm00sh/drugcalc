@@ -1,22 +1,18 @@
 package com.moshy.drugcalc.server.http.plugins
 
-import com.github.benmanes.caffeine.cache.Cache
-import com.github.benmanes.caffeine.cache.Caffeine
+import com.github.benmanes.caffeine.cache.*
 import com.moshy.drugcalc.server.http.routing.HEARTBEAT_PATH
 import com.moshy.drugcalc.server.util.AppConfig
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
+import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.bodylimit.*
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.ratelimit.RateLimiter
 import io.ktor.server.request.path
-import io.ktor.server.response.respond
-import io.ktor.server.response.appendIfAbsent
+import io.ktor.server.response.*
 import io.ktor.util.AttributeKey
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.*
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -25,6 +21,8 @@ internal enum class RateLimitBucket {
     CLIENT,
     GLOBAL,
     LOGIN,
+    DATA_READ,
+    GLOBAL_DATA_READ,
 }
 
 /**
@@ -121,9 +119,17 @@ internal class BulkRateLimitService(
         limiterCache(limits.clientRateLimit, clock)
     private val loginLimiters: Cache<String, ManagedRateLimiter> =
         limiterCache(limits.loginRateLimit, clock)
+    private val globalDataReadLimiter = ManagedRateLimiter(
+        limits.globalDataReadRateLimit.num,
+        limits.globalDataReadRateLimit.time,
+        clock,
+    )
+    private val dataReadLimiters: Cache<String, ManagedRateLimiter> =
+        limiterCache(limits.dataReadRateLimit, clock)
 
     private val clientLimits = limits.clientRateLimit
     private val loginLimits = limits.loginRateLimit
+    private val dataReadLimits = limits.dataReadRateLimit
 
     fun limiterFor(bucket: RateLimitBucket, key: Any): ManagedRateLimiter = when (bucket) {
         RateLimitBucket.GLOBAL -> globalLimiter
@@ -135,6 +141,11 @@ internal class BulkRateLimitService(
             loginLimiters.get(key.toString()) {
                 ManagedRateLimiter(loginLimits.num, loginLimits.time, clock)
             }
+        RateLimitBucket.DATA_READ ->
+            dataReadLimiters.get(key.toString()) {
+                ManagedRateLimiter(dataReadLimits.num, dataReadLimits.time, clock)
+            }
+        RateLimitBucket.GLOBAL_DATA_READ -> globalDataReadLimiter
     }
 
     /**
@@ -184,6 +195,88 @@ internal class BulkRateLimitService(
         return false
     }
 
+    /**
+     * Reserves item slots for a data GET across the per-client and global read buckets.
+     *
+     * The base request slot was already consumed before authentication. If either read bucket
+     * cannot cover the full reservation, all item and base charges from this request are refunded
+     * so rejected reads consume no slots.
+     */
+    suspend fun chargeDataReadItems(call: ApplicationCall, items: Int): Boolean {
+        val state = call.attributes.getOrNull(RATE_LIMIT_CALL_STATE_KEY) ?: return true
+        val dataReadEntries = ensureDataReadEntries(call, state)
+        val consumed = ArrayList<RateLimitCallEntry>()
+        var failedEntry: RateLimitCallEntry? = null
+        var failedWait: Duration? = null
+        for (entry in dataReadEntries) {
+            when (val result = entry.limiter.tryConsume(items)) {
+                is RateLimiter.State.Available -> {
+                    consumed.add(entry)
+                    entry.state = result
+                }
+
+                is RateLimiter.State.Exhausted -> {
+                    failedEntry = entry
+                    failedWait = result.toWait
+                    break
+                }
+            }
+        }
+        if (failedEntry == null) return true
+
+        for (entry in state.entries) {
+            val refund = if (entry in dataReadEntries) {
+                if (entry in consumed) items else 0
+            } else {
+                entry.baseWeight
+            }
+            if (refund > 0) entry.limiter.refund(refund)
+        }
+        for (entry in state.entries) {
+            entry.state = if (entry === failedEntry) {
+                RateLimiter.State.Exhausted(failedWait ?: Duration.ZERO)
+            } else {
+                entry.limiter.availableState()
+            }
+        }
+        return false
+    }
+
+    /**
+     * Returns unused item reservation slots after a successful data read, or refunds the whole
+     * reservation when the read fails before producing a response.
+     */
+    suspend fun reconcileDataReadItems(call: ApplicationCall, reserved: Int, actual: Int) {
+        val refund = reserved - actual
+        if (refund <= 0) return
+        val state = call.attributes.getOrNull(RATE_LIMIT_CALL_STATE_KEY) ?: return
+        for (entry in state.entries) {
+            if (entry.bucket != RateLimitBucket.DATA_READ &&
+                entry.bucket != RateLimitBucket.GLOBAL_DATA_READ
+            ) continue
+            entry.limiter.refund(refund)
+            entry.state = entry.limiter.availableState()
+        }
+    }
+
+    suspend fun refundDataReadItems(call: ApplicationCall, reserved: Int) =
+        reconcileDataReadItems(call, reserved, actual = 0)
+
+    private fun ensureDataReadEntries(
+        call: ApplicationCall,
+        state: RateLimitCallState,
+    ): List<RateLimitCallEntry> {
+        val remoteAddress = call.request.origin.remoteAddress
+        val bucketKeys = listOf(
+            RateLimitBucket.DATA_READ to remoteAddress,
+            RateLimitBucket.GLOBAL_DATA_READ to Unit,
+        )
+        return bucketKeys.map { (bucket, key) ->
+            state.entries.firstOrNull { it.bucket == bucket }
+                ?: state.add(bucket, limiterFor(bucket, key), baseWeight = 0)
+        }
+    }
+
     private fun limiterCache(
         rateLimit: AppConfig.Http.Limits.RateLimit,
         clock: () -> Long,
@@ -206,6 +299,36 @@ internal suspend fun ApplicationCall.consumeBulkRateLimit(
     if (rateLimits.chargeBulkItems(this, items)) return true
     respond(HttpStatusCode.TooManyRequests)
     return false
+}
+
+internal class DataReadRateLimitExceeded : RuntimeException()
+
+/** Charges [items] exact data-read slots or throws [DataReadRateLimitExceeded] for a 429 response. */
+internal suspend fun ApplicationCall.consumeDataReadRateLimit(
+    rateLimits: BulkRateLimitService,
+    items: Int,
+) {
+    if (!rateLimits.chargeDataReadItems(this, items))
+        throw DataReadRateLimitExceeded()
+}
+
+/** Reserves [reservedItems] read slots before [block] and reconciles them to [costOf] on success. */
+internal suspend inline fun <T> ApplicationCall.withDataReadRateLimit(
+    rateLimits: BulkRateLimitService,
+    reservedItems: Int,
+    crossinline costOf: (T) -> Int,
+    crossinline block: suspend () -> T,
+): T {
+    if (!rateLimits.chargeDataReadItems(this, reservedItems))
+        throw DataReadRateLimitExceeded()
+    val result = try {
+        block()
+    } catch (t: Throwable) {
+        rateLimits.refundDataReadItems(this, reservedItems)
+        throw t
+    }
+    rateLimits.reconcileDataReadItems(this, reservedItems, costOf(result))
+    return result
 }
 
 /** install: [RequestBodyLimit], [RateLimitPlugin] */
@@ -256,41 +379,40 @@ private val RateLimitPlugin = createApplicationPlugin("DrugCalcRateLimit", ::Rat
 
 private fun ApplicationCall.writeRateLimitHeaders() {
     val state = attributes.getOrNull(RATE_LIMIT_CALL_STATE_KEY) ?: return
-    for (entry in state.entries) {
-        when (val entryState = entry.state) {
-            is RateLimiter.State.Available -> {
-                response.headers.appendIfAbsent(
-                    "X-RateLimit-Limit",
-                    entryState.limit.toString(),
-                )
-                response.headers.appendIfAbsent(
-                    "X-RateLimit-Remaining",
-                    entryState.remainingTokens.toString(),
-                )
-                response.headers.appendIfAbsent(
-                    "X-RateLimit-Reset",
-                    entryState.refillAtTimeMillis.formatHeaderSeconds(),
-                )
-            }
-
-            is RateLimiter.State.Exhausted -> {
-                response.headers.appendIfAbsent(
-                    "X-RateLimit-Limit",
-                    entry.limiter.limit.toString(),
-                )
-                response.headers.appendIfAbsent(
-                    "X-RateLimit-Remaining",
-                    "0",
-                )
-                response.headers.appendIfAbsent(
-                    HttpHeaders.RetryAfter,
-                    entryState.toWait.formatHeaderSeconds(),
-                )
-            }
-
-            null -> {}
-        }
+    val entries = state.entries
+    val exhausted = entries.firstOrNull { it.state is RateLimiter.State.Exhausted }
+    if (exhausted != null) {
+        val entryState = exhausted.state as RateLimiter.State.Exhausted
+        response.headers.appendIfAbsent(
+            "X-RateLimit-Limit",
+            exhausted.limiter.limit.toString(),
+        )
+        response.headers.appendIfAbsent("X-RateLimit-Remaining", "0")
+        response.headers.appendIfAbsent(
+            HttpHeaders.RetryAfter,
+            entryState.toWait.formatHeaderSeconds(),
+        )
+        return
     }
+    val available = entries
+        .mapNotNull { entry ->
+            (entry.state as? RateLimiter.State.Available)?.let { entry to it }
+        }
+        .minByOrNull { (_, entryState) -> entryState.remainingTokens }
+        ?: return
+    val (_, entryState) = available
+    response.headers.appendIfAbsent(
+        "X-RateLimit-Limit",
+        entryState.limit.toString(),
+    )
+    response.headers.appendIfAbsent(
+        "X-RateLimit-Remaining",
+        entryState.remainingTokens.toString(),
+    )
+    response.headers.appendIfAbsent(
+        "X-RateLimit-Reset",
+        entryState.refillAtTimeMillis.formatHeaderSeconds(),
+    )
 }
 
 private fun ApplicationCall.isExemptFromRateLimit(): Boolean =
